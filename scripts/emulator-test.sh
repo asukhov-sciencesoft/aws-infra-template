@@ -19,7 +19,8 @@ cleanup() { docker rm -f "$NAME" >/dev/null 2>&1 || true; rm -rf "$TMP"; }
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 
-docker run -d --rm --name "$NAME" --memory=2g --memory-swap=2g --user "$(id -u):$(id -g)" \
+# no --rm: a container that dies at startup must stay around for `docker logs`; cleanup removes it
+docker run -d --name "$NAME" --memory=2g --memory-swap=2g --user "$(id -u):$(id -g)" \
   -p "127.0.0.1:$PORT:$PORT" -e HOME="$TMP" -e EMULATOR_TELEMETRY=off -v "$TMP:$TMP" \
   "aws-emulator:$VERSION" -p "$PORT" >/dev/null
 
@@ -29,25 +30,28 @@ for _ in $(seq 60); do
   if curl -sf --cacert "$DIR/ca.pem" "https://127.0.0.1:$PORT/__admin/health" >/dev/null 2>&1; then
     healthy=true; break
   fi
+  [ "$(docker inspect -f '{{.State.Running}}' "$NAME" 2>/dev/null)" = true ] || break
   sleep 1
 done
 if ! $healthy; then
-  echo "emulator-test: emulator not healthy after 60s" >&2
+  echo "emulator-test: emulator not healthy (exited, or not up after 60s)" >&2
   docker logs "$NAME" >&2 || true
   exit 1
 fi
 echo "emulator $VERSION healthy on 127.0.0.1:$PORT"
 
-unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN AWS_PROFILE AWS_DEFAULT_PROFILE \
-  AWS_ROLE_ARN AWS_ROLE_SESSION_NAME AWS_WEB_IDENTITY_TOKEN_FILE AWS_CONTAINER_CREDENTIALS_FULL_URI \
-  AWS_CONTAINER_CREDENTIALS_RELATIVE_URI AWS_CONTAINER_AUTHORIZATION_TOKEN
+# Clear every AWS_*/TF_AWS_* variable, not a list: the provider also reads legacy key names,
+# per-service AWS_ENDPOINT_URL_* and AWS_IGNORE_CONFIGURED_ENDPOINT_URLS.
+# Second safety layer: AWS_CA_BUNDLE below trusts only the emulator's CA, so TLS to real AWS fails.
+for v in $(compgen -e | grep -E '^(AWS_|TF_AWS_)' || true); do unset "$v"; done
 export AWS_ENDPOINT_URL="https://127.0.0.1:$PORT"
 export AWS_SHARED_CREDENTIALS_FILE="$DIR/emulator_credentials" AWS_CONFIG_FILE="$DIR/config" AWS_CA_BUNDLE="$DIR/ca.pem"
 export AWS_EC2_METADATA_DISABLED=true AWS_DISABLE_HOST_PREFIX_INJECTION=true AWS_REGION=eu-central-1
 
 [[ "$AWS_ENDPOINT_URL" == https://127.0.0.1:* ]] || { echo "emulator-test: refusing to run, AWS_ENDPOINT_URL is not the local emulator" >&2; exit 1; }
 
-mapfile -t DIRS < <(find terraform -name .terraform -prune -o -path '*/tests/*.tftest.hcl' -print 2>/dev/null \
+DIRS=()  # plain read loop: macOS ships bash 3.2
+while IFS= read -r d; do DIRS+=("$d"); done < <(find terraform -name .terraform -prune -o -path '*/tests/*.tftest.hcl' -print 2>/dev/null \
   | sed 's#/tests/[^/]*$##' | sort -u)
 if [ "${#DIRS[@]}" -eq 0 ]; then
   echo "emulator-test: no terraform tests found under terraform/" >&2
