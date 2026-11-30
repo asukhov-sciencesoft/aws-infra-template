@@ -118,7 +118,7 @@ Expected: Terraform v1.17.2, 1.10.1, TFLint 0.66.0, Version 0.76.2, `.githooks`.
 
 - If `betterleaks` isn't on `PATH`, try `mise which betterleaks` (so the hook works without shell activation). If that fails too: print `pre-commit: betterleaks not found — run 'mise install' first (or commit with --no-verify on purpose)` to stderr and exit 1.
 - Otherwise run that betterleaks:
-  `exec "$BETTERLEAKS" git --pre-commit --staged --no-banner --redact`.
+  `exec "$BETTERLEAKS" git --pre-commit --staged --no-banner --redact --verbose`.
 
 - [ ] **Step 5: Run the hook checks**
 

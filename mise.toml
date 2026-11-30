@@ -1,0 +1,14 @@
+min_version = "2026.10.17"
+
+[tools]
+terraform = "1.17.2"
+tflint = "0.66.0"
+trivy = "0.76.2"
+betterleaks = "1.10.1"
+jq = "1.8.2"
+
+[settings]
+lockfile = true
+
+[hooks]
+postinstall = "git -C '{{config_root}}' config core.hooksPath .githooks"

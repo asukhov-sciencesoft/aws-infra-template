@@ -1,1 +1,9 @@
 .claude/
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+terraform/emulator-smoke/.terraform.lock.hcl
+.superpowers/
+mise.local.toml
+mise.local.lock

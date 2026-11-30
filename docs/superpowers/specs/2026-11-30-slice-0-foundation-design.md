@@ -140,7 +140,7 @@ docs/                              (existing; ADR-0017 flag fix, design.md "Veri
 `.githooks/pre-commit` runs:
 
 ```
-betterleaks git --pre-commit --staged --no-banner --redact
+betterleaks git --pre-commit --staged --no-banner --redact --verbose
 ```
 
 If `betterleaks` isn't on `PATH`, the hook fails with "run `mise install` first". `git commit --no-verify` remains the conscious escape hatch.

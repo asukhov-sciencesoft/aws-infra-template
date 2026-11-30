@@ -14,14 +14,14 @@ A leaked credential is one of the most likely incidents for an infrastructure re
 - v2 is at release-candidate stage and changes the config format
 - v1.10.1 is published as GitHub release binaries, which mise installs through the aqua registry
 - it scans git history, staged changes and container images
-- an optional `--validate` mode sends each secret it finds to the provider's API to check whether it works
+- an optional `--validation` mode sends each secret it finds to the provider's API to check whether it works
 
 ## Decision
 - **Version:** pinned to **v1.10.1** through mise ([ADR-0018](0018-mise-and-renovate.md)).
 - **Before each commit:** a **pre-commit hook** in `.githooks/` scans staged changes. mise's `postinstall` hook switches it on when `mise install` runs (`git config core.hooksPath .githooks`).
 - **In CI (blocking):** it scans the commits of every pull request and every push to `master`. The second trigger also covers the GitHub App's direct tag-bump pushes.
 - **Images:** the app workflow scans each built image before pushing it to ECR.
-- **Validation:** `--validate` stays **off** everywhere.
+- **Validation:** `--validation` stays **off** everywhere.
 - **Rules:** the default rules, plus one committed ignore file for reviewed false positives.
 
 ## Alternatives Considered
