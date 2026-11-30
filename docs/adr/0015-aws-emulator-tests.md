@@ -55,3 +55,4 @@ In September 2026 AWS published [AWS Emulator](https://github.com/aws/aws-emulat
 - **Kubernetes manifests** are covered only by `kustomize build` and `kubeconform`.
 - **Rollout:** the weekly Renovate run opens a separate PR for each new emulator version ([ADR-0018](0018-mise-and-renovate.md)).
 - **To verify first:** that the Terraform AWS provider honours `AWS_ENDPOINT_URL` for every service we use. S3 requests must use path-style addressing.
+- **Known gaps at 1.0.888:** `aws_s3_bucket` can't be tested. AWS provider 6.x reads bucket tags through S3 Control, and the SDK always puts the account ID in the S3 Control host name (`000000000000.127.0.0.1`), so the request never reaches the emulator ([emulator docs](https://docs.aws.amazon.com/emulator/latest/userguide/point-sdk-to-emulator.html#point-sdk-host-names)). The smoke test keeps it commented out. Every other service the template uses applied cleanly, with region-scoped ARNs.
