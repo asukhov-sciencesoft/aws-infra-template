@@ -464,7 +464,7 @@ Expected: a "no such file" error and a non-zero exit.
   if [ "$EVENT" = pull_request ]; then range="$BASE..$HEAD"
   elif [ "$BEFORE" = 0000000000000000000000000000000000000000 ]; then range="$AFTER"   # first push: whole history
   else range="$BEFORE..$AFTER"; fi
-  betterleaks git --no-banner --redact --log-opts="$range" .
+  betterleaks git --no-banner --redact --verbose --log-opts="$range" .
   ```
 - **`lint`** (`timeout-minutes: 15`): `env: GITHUB_TOKEN: ${{ github.token }}`; `run: make lint`.
 - **`emulator-test`** (`timeout-minutes: 30`): `run: make test`.
