@@ -1,6 +1,6 @@
 # Slice 0: Foundation — design
 
-**Status:** Approved by the user, 2026-11-30. Part of the v1 build described in [`docs/design.md`](../../design.md).
+**Status:** Approved by the user, 2026-11-30; revised the same day to use mise instead of Flox ([ADR-0018](../../adr/0018-mise-and-renovate.md)). Part of the v1 build described in [`docs/design.md`](../../design.md).
 
 ## Why
 
@@ -13,7 +13,7 @@ Slice 0 builds those, and it settles one assumption from the design's "Verify fi
 
 ## Goals
 
-1. **Tools:** `flox activate` gives the pinned tools and switches on the betterleaks pre-commit hook.
+1. **Tools:** `mise install` installs the pinned tools and switches on the betterleaks pre-commit hook ([ADR-0018](../../adr/0018-mise-and-renovate.md)). No account with any vendor is needed.
 2. **Hook:** it blocks a commit whose staged changes contain a secret.
 3. **`make lint`:** runs the Terraform static checks.
 4. **`make test`:**
@@ -32,8 +32,8 @@ Slice 0 builds those, and it settles one assumption from the design's "Verify fi
 
 - **Anything on real AWS:** no credentials, no bootstrap, no plan or apply workflows. These start in slice 1.
 - **The ruleset on `master`** that makes the checks required. That's slice 1, through Terraform's GitHub provider ([ADR-0008](../../adr/0008-protected-master-and-image-tag-commits.md)).
-- **Renovate and the weekly `flox upgrade` job.** Slice 7.
-- **Kubernetes, Go and image tooling** (`kubeconform`, `kustomize`, `flux`, `kubectl`, `go`). Each joins the Flox environment in the slice that first uses it.
+- **Renovate**, including tool bumps in `mise.toml`. Slice 7.
+- **Kubernetes, Go and image tooling** (`kubeconform`, `kustomize`, `flux`, `kubectl`, `go`). Each joins `mise.toml` in the slice that first uses it.
 - **The full README.** Slice 8.
 
 ## Anti-goals
@@ -47,11 +47,14 @@ Slice 0 counts as a failure, even if every check is green, when any of these hap
 
 ## Constraints and facts (checked 2026-11-29/30)
 
-- **Workstation:** NixOS, Docker 29, Flox 1.20.
-- **Flox catalog:** `terraform` 1.17.2, `tflint` 0.66.0, `trivy` 0.76.2, `betterleaks` 1.10.1, `gnumake` 4.4.1. Terraform needs `options.allow.unfree = true`.
-- **Flox's GitHub Actions:**
-  - `flox/install-flox-action` v2.7.0
-  - `flox/activate-action` v2.0.0, which runs `command:` inside the repo's `.flox` environment
+- **Workstation:** NixOS, Docker 29. mise isn't installed yet; nixpkgs has 2026.10.17, and the latest release is 2026.11.16.
+- **mise registry:** an anonymous `mise latest` (no token, no login) resolves `terraform` 1.17.2, `tflint` 0.66.0, `trivy` 0.76.2, `betterleaks` 1.10.1 and `jq` 1.8.2, all through aqua from upstream releases.
+- **mise behaviour:**
+  - `mise.lock` holds exact versions plus per-platform URLs and checksums. `mise lock --platform …` adds platforms, and `mise install --locked` refuses a tool without a lock entry.
+  - A `[hooks] postinstall` command runs on every `mise install`, even when nothing new is installed, and doesn't need shell activation.
+  - `mise install` and `mise exec` trust the repo's config automatically when run in a terminal.
+  - `make`, `curl` and `git` aren't in mise's registry. They come from the host.
+- **mise's GitHub Action:** `jdx/mise-action` v5.4.0. With a committed `mise.lock` it runs `mise install --locked`, puts the tools on `PATH` for later steps, and takes a `version` input that pins mise itself.
 - **betterleaks v1.10.1:**
   - Staged scan for the hook: `betterleaks git --pre-commit --staged`.
   - Range scan for CI: `betterleaks git --log-opts="<from>..<to>"`.
@@ -102,7 +105,7 @@ The user picked A.
 - Deleted in slice 2.
 
 **betterleaks:**
-- A pre-commit hook on staged changes, switched on by Flox's on-activate hook ([ADR-0017](../../adr/0017-betterleaks-secret-scanning.md)).
+- A pre-commit hook on staged changes, switched on by mise's `postinstall` hook ([ADR-0017](../../adr/0017-betterleaks-secret-scanning.md)).
 - Default rules; `--validation` off.
 
 ## The design
@@ -111,7 +114,8 @@ The user picked A.
 
 ```
 .gitignore
-.flox/env/manifest.toml (+ manifest.lock)
+mise.toml
+mise.lock
 .githooks/pre-commit
 .tflint.hcl
 Makefile
@@ -124,12 +128,13 @@ terraform/emulator-smoke/tests/smoke.tftest.hcl
 docs/                              (existing; ADR-0017 flag fix, design.md "Verify first" table updated)
 ```
 
-### Flox environment
-- **Packages:** `terraform`, `tflint`, `trivy`, `betterleaks`, `gnumake`, plus `curl` and `jq` so the scripts don't depend on what the host has.
-- **Versions:** the manifest allows minor-version ranges, and the lockfile holds the exact versions.
-- **Options:** `allow.unfree = true`.
-- **Systems:** Flox's default list (Linux and macOS, x86_64 and arm64), so teammates on Macs can use the environment (builder's call).
-- **On-activate hook:** runs `git config core.hooksPath .githooks`, which is idempotent and touches only this repo.
+### mise config
+- **Tools:** `terraform`, `tflint`, `trivy`, `betterleaks` and `jq`, each pinned to an exact version in `mise.toml`.
+- **Host prerequisites:** `mise`, `git`, `make`, `curl` and Docker.
+- **Lockfile:** `[settings] lockfile = true`, locked for `linux-x64`, `linux-arm64`, `macos-x64` and `macos-arm64`, so teammates on Macs and Arm machines install from the lock.
+- **`min_version`:** the oldest mise the build was tested with.
+- **`postinstall` hook:** runs `git -C '{{config_root}}' config core.hooksPath .githooks`, which is idempotent and touches only this repo.
+- **Running tools:** with mise's shell activation, plain `make test` works. Without it, `mise exec -- make test`.
 
 ### Pre-commit hook
 `.githooks/pre-commit` runs:
@@ -138,7 +143,7 @@ docs/                              (existing; ADR-0017 flag fix, design.md "Veri
 betterleaks git --pre-commit --staged --no-banner --redact
 ```
 
-If `betterleaks` isn't on `PATH`, the hook fails with "run `flox activate` first". `git commit --no-verify` remains the conscious escape hatch.
+If `betterleaks` isn't on `PATH`, the hook fails with "run `mise install` first". `git commit --no-verify` remains the conscious escape hatch.
 
 ### Emulator runner: `scripts/emulator-test.sh` (called by `make test`)
 1. **Build the image.** Build `scripts/emulator/Dockerfile`, tagged `aws-emulator:<version>`.
@@ -198,7 +203,7 @@ If `betterleaks` isn't on `PATH`, the hook fails with "run `flox activate` first
   - a `concurrency` group that cancels superseded PR runs
   - `timeout-minutes` set on every job
 - **Pinning:** every third-party action is pinned to a full commit SHA, with the version in a comment.
-- **Jobs:** three parallel jobs, each running checkout, then `install-flox-action`, then `activate-action`:
+- **Jobs:** three parallel jobs, each running checkout, then `jdx/mise-action` with the mise version pinned, then plain `run:` steps:
   - **`secrets`:** checkout with `fetch-depth: 0`, then betterleaks over the new commits.
     - On a pull request, the range is `base.sha..head.sha`.
     - On a push, it's `before..after`. When `before` is all zeros (the first push), it scans the whole history.
@@ -207,7 +212,7 @@ If `betterleaks` isn't on `PATH`, the hook fails with "run `flox activate` first
 - **Fork PRs** run the same checks. No secrets or cloud credentials are involved in this slice.
 
 ### README
-- A short README: one paragraph on what this is, a status line ("v1 in progress, see docs/design.md"), and two commands: `flox activate` and `make test`.
+- A short README: one paragraph on what this is, a status line ("v1 in progress, see docs/design.md"), prerequisites (mise, Docker, make), and two commands: `mise install` and `mise exec -- make test`.
 - The full README is slice 8. This short one exists only because the repo is public.
 
 ### First publish
@@ -221,8 +226,8 @@ If `betterleaks` isn't on `PATH`, the hook fails with "run `flox activate` first
 
 ## Done when
 
-1. **Fresh clone:** after `flox activate`:
-   - `terraform version` and `betterleaks version` match the lockfile
+1. **Fresh clone:** after `mise install`:
+   - `terraform version` and `betterleaks version` (through `mise exec --`) match `mise.lock`
    - `git config core.hooksPath` prints `.githooks`
 2. **Hook works:** staging a file with a generated fake AWS secret key makes `git commit` fail. This is a one-off check during the build, not a committed test (builder's call). The file is created and deleted inside the check and never committed.
 3. **Local checks pass:** `make lint` and `make test` pass. The smoke test has created and destroyed every listed resource, or each one it couldn't is commented and reported.
@@ -232,15 +237,14 @@ If `betterleaks` isn't on `PATH`, the hook fails with "run `flox activate` first
    - A pull request ran the same three checks, also green.
 5. **Docs updated:**
    - ADR-0017 uses `--validation`.
-   - The design's "Verify first" table marks two items as answered: the provider reaching the emulator, and betterleaks plus the Flox actions. Any emulator gaps are recorded in ADR-0015.
+   - The design's "Verify first" table marks two items as answered: the provider reaching the emulator, and betterleaks plus `jdx/mise-action`. Any emulator gaps are recorded in ADR-0015.
 
 ## Left to the builder
 
-- The exact version-range syntax in the Flox manifest, and the exact package names in the catalog.
 - Pinned versions for the tflint `aws` plugin and for each GitHub Action's commit SHA (use the latest stable).
 - The smoke config's exact resource arguments, kept minimal.
 - Whether `.terraform.lock.hcl` gets committed for `emulator-smoke`. It's throwaway, so ignoring it is fine.
-- Whether CI caches the emulator image or the Nix store. Not needed unless the jobs turn out slow.
+- Whether CI caches the emulator image or mise's download store. Not needed unless the jobs turn out slow.
 
 ## Open, not blocking slice 0
 

@@ -19,7 +19,7 @@ Accepted
   1. builds images for amd64 and arm64
   2. pushes them to ECR, tagged with the git SHA (ECR tags are immutable), using the `ci-ecr-push` role ([ADR-0014](0014-ci-checks-and-roles.md))
   3. commits the new tag into `gitops/apps/dev/` with a short-lived token minted from the App
-- The same App's token runs Renovate ([ADR-0016](0016-flox-and-renovate.md)).
+- The same App's token runs Renovate ([ADR-0018](0018-mise-and-renovate.md)).
 
 ## Alternatives Considered
 

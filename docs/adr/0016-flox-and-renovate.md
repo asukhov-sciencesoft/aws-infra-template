@@ -1,7 +1,7 @@
 # ADR-0016: Pin tools with Flox; update dependencies with self-hosted Renovate
 
 ## Status
-Accepted
+Superseded by [ADR-0018](0018-mise-and-renovate.md) on 2026-11-30: Flox now needs an account to resolve packages.
 
 ## Date
 2026-11-26

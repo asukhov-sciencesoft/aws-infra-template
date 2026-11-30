@@ -38,5 +38,5 @@ The brief requires Terraform. The modules must be reusable by future projects an
 - Rejected.
 
 ## Consequences
-- Community module upgrades arrive as Renovate PRs ([ADR-0016](0016-flox-and-renovate.md)).
+- Community module upgrades arrive as Renovate PRs ([ADR-0018](0018-mise-and-renovate.md)).
 - Each module carries its own `terraform test` files run against the AWS Emulator ([ADR-0015](0015-aws-emulator-tests.md)).

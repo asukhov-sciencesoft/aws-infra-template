@@ -53,5 +53,5 @@ In September 2026 AWS published [AWS Emulator](https://github.com/aws/aws-emulat
 ## Consequences
 - **What it proves:** wiring and parameter combinations. It doesn't prove IAM permissions (policies aren't evaluated) or runtime behaviour. Those are still checked by `trivy config` and the real dev apply.
 - **Kubernetes manifests** are covered only by `kustomize build` and `kubeconform`.
-- **Rollout:** the weekly Renovate run opens a separate PR for each new emulator version ([ADR-0016](0016-flox-and-renovate.md)).
+- **Rollout:** the weekly Renovate run opens a separate PR for each new emulator version ([ADR-0018](0018-mise-and-renovate.md)).
 - **To verify first:** that the Terraform AWS provider honours `AWS_ENDPOINT_URL` for every service we use. S3 requests must use path-style addressing.

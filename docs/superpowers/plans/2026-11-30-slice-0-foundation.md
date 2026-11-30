@@ -5,12 +5,12 @@
 **Goal:** Pinned tools, a betterleaks pre-commit hook, `make lint` / `make test` (Terraform against a pinned AWS Emulator in Docker), a throwaway smoke test, and a GitHub Actions workflow, published as the public repo `asukhov-sciencesoft/aws-infra-template`.
 
 **Architecture:**
-- **Flox** provides every tool, and its on-activate hook switches on `.githooks/`.
+- **mise** pins every tool in `mise.toml` + `mise.lock` ([ADR-0018](../../adr/0018-mise-and-renovate.md)). Its `postinstall` hook switches on `.githooks/`. `git`, `make`, `curl` and Docker come from the host.
 - **The Makefile** targets call bash scripts in `scripts/`.
 - **`scripts/emulator-test.sh`** builds and starts the emulator container in a temporary `$HOME`, points the AWS SDK at it, and runs every `terraform test` it finds.
-- **CI** runs the same `make` targets inside the same Flox environment.
+- **CI** installs the same locked tools with `jdx/mise-action` and runs the same `make` targets.
 
-**Tech Stack:** Flox 1.20, Terraform 1.17, tflint 0.66 + tflint-ruleset-aws 0.50.0, trivy 0.76, betterleaks 1.10.1, AWS Emulator 1.0.888 (in Docker), GitHub Actions.
+**Tech Stack:** mise 2026.11.16, Terraform 1.17, tflint 0.66 + tflint-ruleset-aws 0.50.0, trivy 0.76, betterleaks 1.10.1, AWS Emulator 1.0.888 (in Docker), GitHub Actions.
 
 **Spec:** [`docs/superpowers/specs/2026-11-30-slice-0-foundation-design.md`](../specs/2026-11-30-slice-0-foundation-design.md)
 
@@ -28,9 +28,12 @@
 **No real AWS**
 - Nothing touches real AWS. No step needs AWS credentials.
 
-**Tools (Flox)**
-- Version ranges: `terraform ~1.17`, `tflint ~0.66`, `trivy ~0.76`, `betterleaks ~1.10`, `gnumake ~4.4`. `curl` and `jq` are unranged; the lockfile pins exact versions.
-- `options.allow.unfree = true`.
+**Tools (mise)**
+- Exact pins in `mise.toml`: `terraform = "1.17.2"`, `tflint = "0.66.0"`, `trivy = "0.76.2"`, `betterleaks = "1.10.1"`, `jq = "1.8.2"`.
+- `[settings] lockfile = true`; `mise.lock` covers `linux-x64,linux-arm64,macos-x64,macos-arm64`.
+- `min_version` = the mise version the build runs with.
+- No account and no token are needed. If GitHub's anonymous rate limit is hit locally, `MISE_GITHUB_TOKEN` or an existing `gh` login fixes it.
+- Commands below run tools through `mise exec --`. With mise's shell activation, the prefix can be dropped.
 
 **Emulator**
 - Version `1.0.888`:
@@ -49,8 +52,7 @@
 
 **Pinned actions**
 - `actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1`
-- `flox/install-flox-action@5bb9eaaffbeaa699a8251a1ae21ecf4c8e0e37d4 # v2.7.0`
-- `flox/activate-action@6abc249840d01f0c59473f21ba74821564d320b7 # v2.0.0`
+- `jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0`, with input `version: 2026.11.16`
 
 **betterleaks**
 - Never pass `--validation`.
@@ -71,15 +73,15 @@
 
 ---
 
-### Task 1: Repo identity, Flox environment, pre-commit hook, first commit
+### Task 1: Repo identity, mise config, pre-commit hook, first commit
 
 **Files:**
-- Create: `.gitignore`, `.flox/` (created by `flox init`), `.githooks/pre-commit`
+- Create: `.gitignore`, `mise.toml`, `mise.lock`, `.githooks/pre-commit`
 - Modify: `docs/adr/0017-betterleaks-secret-scanning.md` (lines 17 and 24: `--validate` becomes `--validation`)
 
 **Interfaces:**
 - Produces:
-  - inside `flox activate`: `terraform`, `tflint`, `trivy`, `betterleaks`, `make`, `curl`, `jq` on `PATH`
+  - through `mise exec --` (or shell activation): `terraform`, `tflint`, `trivy`, `betterleaks`, `jq` on `PATH`; `make`, `curl` from the host
   - `git config core.hooksPath` = `.githooks`
 
 - [ ] **Step 1: Set the repo-local identity**
@@ -89,7 +91,7 @@ Expected: `191266608+asukhov-sciencesoft@users.noreply.github.com`
 
 - [ ] **Step 2: Write the failing hook check** (a one-off; it is never committed)
 
-Save as `$SCRATCH/hook-check.sh`, where `SCRATCH=/tmp/claude-1000/-home-alex-code-aws-infra-template/9625fc85-e1a4-4b84-b34a-06e5437d1c2d/scratchpad`. It must:
+Save as `$SCRATCH/hook-check.sh`, where `$SCRATCH` is the session's scratchpad directory. It must:
 - create a throwaway repo with `mktemp -d` and `git init`
 - write a file containing a generated GitHub token: `ghp_` followed by 36 random `[A-Za-z0-9]` characters from `/dev/urandom`
 - `git add` it, then run `git -c core.hooksPath="$REPO/.githooks" commit -m leak` inside the throwaway repo
@@ -99,24 +101,28 @@ Save as `$SCRATCH/hook-check.sh`, where `SCRATCH=/tmp/claude-1000/-home-alex-cod
 Run: `bash "$SCRATCH/hook-check.sh"`
 Expected: `HOOK MISSED`, because no hook exists yet.
 
-- [ ] **Step 3: Create the Flox environment**
+- [ ] **Step 3: Create the mise config**
 
-- Run `flox init`.
-- Set `options.allow.unfree = true` in `.flox/env/manifest.toml`.
-- Install the packages with the ranges from Global Constraints. The exact range syntax is the builder's call; it must resolve to the 1.17 / 0.66 / 0.76 / 1.10 / 4.4 lines.
-- Add the on-activate hook: `git -C "$FLOX_ENV_PROJECT" config core.hooksPath .githooks`.
+- Install mise on the host if it's missing (any method; on this NixOS box, `nix profile install nixpkgs#mise` or the system config).
+- Write `mise.toml` with `min_version`, the `[tools]` pins and `[settings] lockfile = true` from Global Constraints, plus:
+  ```toml
+  [hooks]
+  postinstall = "git -C '{{config_root}}' config core.hooksPath .githooks"
+  ```
+- Run `mise lock --platform linux-x64,linux-arm64,macos-x64,macos-arm64`, then `mise install --locked`.
 
-Run: `flox activate -- sh -c 'terraform version | head -1; betterleaks version; tflint --version | head -1; trivy --version | head -1; git config core.hooksPath'`
-Expected: Terraform v1.17.x, 1.10.1, TFLint 0.66.x, Version 0.76.x, `.githooks`
+Run: `git config --unset core.hooksPath; mise install --locked && mise exec -- sh -c 'terraform version | head -1; betterleaks version; tflint --version | head -1; trivy --version | head -1; git config core.hooksPath'`
+Expected: Terraform v1.17.2, 1.10.1, TFLint 0.66.0, Version 0.76.2, `.githooks`. Also check `grep -c 'platforms\.' mise.lock` shows entries for all four platforms per tool.
 
 - [ ] **Step 4: Implement `.githooks/pre-commit`** (executable)
 
-- If `betterleaks` isn't on `PATH`: print `pre-commit: betterleaks not found — run 'flox activate' first (or commit with --no-verify on purpose)` to stderr and exit 1.
-- Otherwise `exec betterleaks git --pre-commit --staged --no-banner --redact`.
+- If `betterleaks` isn't on `PATH`, try `mise which betterleaks` (so the hook works without shell activation). If that fails too: print `pre-commit: betterleaks not found — run 'mise install' first (or commit with --no-verify on purpose)` to stderr and exit 1.
+- Otherwise run that betterleaks:
+  `exec "$BETTERLEAKS" git --pre-commit --staged --no-banner --redact`.
 
 - [ ] **Step 5: Run the hook checks**
 
-- Run: `flox activate -- bash "$SCRATCH/hook-check.sh"`
+- Run: `mise exec -- bash "$SCRATCH/hook-check.sh"`
   Expected: `HOOK BLOCKED`, with the redacted finding in the output.
 - Run: `PATH=/nonexistent "$(command -v bash)" .githooks/pre-commit; echo "exit=$?"`
   Expected: the "betterleaks not found" message and `exit=1`.
@@ -128,8 +134,10 @@ Expected: Terraform v1.17.x, 1.10.1, TFLint 0.66.x, Version 0.76.x, `.githooks`
 - `.terraform/`
 - `*.tfstate`, `*.tfstate.*`, `*.tfplan`
 - `terraform/emulator-smoke/.terraform.lock.hcl`
+- `.superpowers/` (executor scratch)
+- `mise.local.toml`, `mise.local.lock`
 
-Keep Flox's own `.flox/.gitignore` as generated. In ADR-0017, replace both `--validate` with `--validation`.
+In ADR-0017, replace both `--validate` with `--validation`.
 
 Run: `git status --short --ignored | grep -E '^!! \.claude/'`
 Expected: `!! .claude/`
@@ -137,7 +145,7 @@ Expected: `!! .claude/`
 - [ ] **Step 7: First commit, through the hook**
 
 ```bash
-flox activate -- sh -c 'git add .gitignore .flox .githooks docs && git commit -m "chore: flox environment, betterleaks pre-commit hook, design docs"'
+git add .gitignore mise.toml mise.lock .githooks docs && mise exec -- git commit -m "chore: mise tools, betterleaks pre-commit hook, design docs"
 git log --format='%an <%ae>' | sort -u
 ```
 Expected:
@@ -152,7 +160,7 @@ Expected:
 - Create: `scripts/emulator/Dockerfile`, `scripts/emulator-test.sh` (executable), `Makefile`
 
 **Interfaces:**
-- Consumes: the Flox tools from Task 1.
+- Consumes: the mise tools from Task 1.
 - Produces:
   - `make test` runs `scripts/emulator-test.sh`, which takes no arguments.
   - Env inputs: `EMULATOR_PORT` (default `9297`).
@@ -181,7 +189,7 @@ Expected: `aws-emulator-1.0.888-1.x86_64` on an x86_64 host.
 
 - [ ] **Step 2: Write the failing check**
 
-Run: `flox activate -- make test; echo "exit=$?"`
+Run: `mise exec -- make test; echo "exit=$?"`
 Expected: `make: *** No rule to make target 'test'`
 
 - [ ] **Step 3: Implement `scripts/emulator-test.sh` and `Makefile`**
@@ -222,7 +230,7 @@ Expected: `make: *** No rule to make target 'test'`
 
 - [ ] **Step 4: Run the check: plumbing works, and a run with no tests fails and cleans up**
 
-Run: `T=$(mktemp -d); TMPDIR="$T" flox activate -- make test; echo "exit=$?"; docker ps -a --filter name=aws-emulator-test- -q | wc -l; ls -A "$T" | wc -l; rmdir "$T"`
+Run: `T=$(mktemp -d); TMPDIR="$T" mise exec -- make test; echo "exit=$?"; docker ps -a --filter name=aws-emulator-test- -q | wc -l; ls -A "$T" | wc -l; rmdir "$T"`
 Expected:
 - `emulator 1.0.888 healthy on 127.0.0.1:9297`, then `no terraform tests found under terraform/`, then `exit=1`
 - container count `0`
@@ -230,12 +238,12 @@ Expected:
 
 - [ ] **Step 5: Downloaded-module test files are ignored**
 
-Run: `mkdir -p terraform/x/.terraform/modules/m/tests && touch terraform/x/.terraform/modules/m/tests/decoy.tftest.hcl && flox activate -- make test; echo "exit=$?"; rm -rf terraform/x`
+Run: `mkdir -p terraform/x/.terraform/modules/m/tests && touch terraform/x/.terraform/modules/m/tests/decoy.tftest.hcl && mise exec -- make test; echo "exit=$?"; rm -rf terraform/x`
 Expected: still `no terraform tests found under terraform/` and `exit=1`.
 
 - [ ] **Step 6: An unreachable Docker fails fast**
 
-Run: `DOCKER_HOST=unix:///nonexistent.sock flox activate -- make test; echo "exit=$?"`
+Run: `DOCKER_HOST=unix:///nonexistent.sock mise exec -- make test; echo "exit=$?"`
 Expected: `Docker is not reachable` within a few seconds, and `exit=1`.
 
 - [ ] **Step 7: Commit**
@@ -299,14 +307,14 @@ run "smoke" {
 ```
 
 `main.tf` holds only the `terraform {}` block (versions from Global Constraints).
-Run: `flox activate -- make test`
+Run: `mise exec -- make test`
 Expected: FAIL, with "Reference to undeclared resource" for `data.aws_caller_identity.current`.
 
 - [ ] **Step 2: Implement `main.tf`** with the resources in the Interfaces table. Use the smallest arguments that make each one valid.
 
 - [ ] **Step 3: Run until green, and record gaps**
 
-Run: `flox activate -- make test`
+Run: `mise exec -- make test`
 Expected: `PASS terraform/emulator-smoke`.
 
 **For each resource the emulator rejects:**
@@ -322,7 +330,7 @@ Expected: `PASS terraform/emulator-smoke`.
 - [ ] **Step 4: Prove cleanup after a failing test**
 
 - Temporarily flip the account assert to `!= "000000000000"`.
-- Run: `flox activate -- make test; echo "exit=$?"; docker ps -a --filter name=aws-emulator-test- -q | wc -l`
+- Run: `mise exec -- make test; echo "exit=$?"; docker ps -a --filter name=aws-emulator-test- -q | wc -l`
 - Then revert the assert.
 
 Expected: `FAIL terraform/emulator-smoke`, `exit=1`, `0` containers.
@@ -331,12 +339,12 @@ Expected: `FAIL terraform/emulator-smoke`, `exit=1`, `0` containers.
 
 - [ ] **Step 6: Real credentials in the shell have no effect**
 
-Run: `AWS_PROFILE=does-not-exist AWS_ACCESS_KEY_ID=AKIAFAKEFAKEFAKEFAKE AWS_SECRET_ACCESS_KEY=fake AWS_WEB_IDENTITY_TOKEN_FILE=/nonexistent AWS_ROLE_ARN=arn:aws:iam::111111111111:role/x flox activate -- make test; echo "exit=$?"`
+Run: `AWS_PROFILE=does-not-exist AWS_ACCESS_KEY_ID=AKIAFAKEFAKEFAKEFAKE AWS_SECRET_ACCESS_KEY=fake AWS_WEB_IDENTITY_TOKEN_FILE=/nonexistent AWS_ROLE_ARN=arn:aws:iam::111111111111:role/x mise exec -- make test; echo "exit=$?"`
 Expected: `PASS terraform/emulator-smoke`, `exit=0`.
 
 - [ ] **Step 7: An interrupted run cleans up**
 
-Run: `flox activate -- timeout -s INT 25 scripts/emulator-test.sh; echo "exit=$?"; docker ps -a --filter name=aws-emulator-test- -q | wc -l`
+Run: `mise exec -- timeout -s INT 25 scripts/emulator-test.sh; echo "exit=$?"; docker ps -a --filter name=aws-emulator-test- -q | wc -l`
 Expected:
 - a non-zero exit (`130`, or `124` from `timeout`)
 - `0` containers
@@ -345,7 +353,7 @@ Bash runs the INT trap only after the running `terraform` command returns, so th
 
 - [ ] **Step 8: Port override**
 
-Run: `EMULATOR_PORT=9311 flox activate -- make test; echo "exit=$?"`
+Run: `EMULATOR_PORT=9311 mise exec -- make test; echo "exit=$?"`
 Expected: `emulator 1.0.888 healthy on 127.0.0.1:9311`, `PASS`, `exit=0`.
 
 - [ ] **Step 9: Commit**
@@ -369,7 +377,7 @@ git commit -m "test: emulator smoke test for every AWS service the template uses
 
 - [ ] **Step 1: Write the failing check**
 
-Run: `flox activate -- make lint; echo "exit=$?"`
+Run: `mise exec -- make lint; echo "exit=$?"`
 Expected: `No rule to make target 'lint'`.
 
 - [ ] **Step 2: Implement `.tflint.hcl`, `scripts/lint.sh` and the `lint` target**
@@ -397,14 +405,14 @@ plugin "aws" {
 
 - [ ] **Step 3: Run it green**
 
-Run: `flox activate -- make lint; echo "exit=$?"`
+Run: `mise exec -- make lint; echo "exit=$?"`
 Expected: `exit=0`. Fix any tflint findings in `main.tf` (typically `required_version` or provider version constraints).
 
 - [ ] **Step 4: Failure paths**
 
-- Formatting: `printf 'resource "aws_sns_topic" "x" {\nname="x"\n}\n' > terraform/emulator-smoke/zz.tf; flox activate -- make lint; echo "exit=$?"; rm terraform/emulator-smoke/zz.tf`
+- Formatting: `printf 'resource "aws_sns_topic" "x" {\nname="x"\n}\n' > terraform/emulator-smoke/zz.tf; mise exec -- make lint; echo "exit=$?"; rm terraform/emulator-smoke/zz.tf`
   Expected: the fmt check names `zz.tf`, and `exit=1`.
-- Pruning: `mkdir -p terraform/emulator-smoke/.terraform/modules/m && echo 'this is not hcl {' > terraform/emulator-smoke/.terraform/modules/m/bad.tf; flox activate -- make lint; echo "exit=$?"; rm -rf terraform/emulator-smoke/.terraform/modules/m`
+- Pruning: `mkdir -p terraform/emulator-smoke/.terraform/modules/m && echo 'this is not hcl {' > terraform/emulator-smoke/.terraform/modules/m/bad.tf; mise exec -- make lint; echo "exit=$?"; rm -rf terraform/emulator-smoke/.terraform/modules/m`
   Expected: `exit=0`, because `.terraform/` is pruned.
 
 - [ ] **Step 5: Commit**
@@ -440,7 +448,7 @@ Expected: a "no such file" error and a non-zero exit.
 
 **Every job:**
 - `runs-on: ubuntu-24.04`
-- steps: checkout with `persist-credentials: false`, then install-flox-action, then activate-action with `command:`
+- steps: checkout with `persist-credentials: false`, then `jdx/mise-action` with `version: 2026.11.16` (it runs `mise install --locked`), then a `run:` step
 - pinned SHAs from Global Constraints
 
 **The three jobs:**
@@ -451,15 +459,15 @@ Expected: a "no such file" error and a non-zero exit.
   - `BEFORE: ${{ github.event.before }}`
   - `AFTER: ${{ github.sha }}`
 
-  The command must be exactly this logic:
+  The `run:` step must be exactly this logic:
   ```bash
   if [ "$EVENT" = pull_request ]; then range="$BASE..$HEAD"
   elif [ "$BEFORE" = 0000000000000000000000000000000000000000 ]; then range="$AFTER"   # first push: whole history
   else range="$BEFORE..$AFTER"; fi
   betterleaks git --no-banner --redact --log-opts="$range" .
   ```
-- **`lint`** (`timeout-minutes: 15`): `env: GITHUB_TOKEN: ${{ github.token }}`; command `make lint`.
-- **`emulator-test`** (`timeout-minutes: 30`): command `make test`.
+- **`lint`** (`timeout-minutes: 15`): `env: GITHUB_TOKEN: ${{ github.token }}`; `run: make lint`.
+- **`emulator-test`** (`timeout-minutes: 30`): `run: make test`.
 
 - [ ] **Step 3: Run it green**
 
@@ -469,7 +477,7 @@ Expected: a "no such file" error and a non-zero exit.
   - `EVENT=push BEFORE=0000000000000000000000000000000000000000 AFTER=$(git rev-parse HEAD)`
   - `EVENT=pull_request BASE=$(git rev-list --max-parents=0 HEAD) HEAD=$(git rev-parse HEAD)`
 
-  Each run goes through `flox activate -- bash -c '<the logic above>'`.
+  Each run goes through `mise exec -- bash -c '<the logic above>'`.
   Expected: both exit 0, with no leaks found.
 
 - [ ] **Step 4: Commit**
@@ -496,7 +504,7 @@ Run:
 ```bash
 git status --short                                  # expect: empty
 git log --format='%an <%ae>' | sort -u              # expect: only the no-reply identity
-flox activate -- betterleaks git --no-banner --redact .   # expect: no leaks found
+mise exec -- betterleaks git --no-banner --redact .   # expect: no leaks found
 git ls-files | grep -E '^\.claude/|tfstate|\.terraform/'  # expect: no output
 ```
 
@@ -528,10 +536,11 @@ git push -u origin master
   - a title
   - one paragraph: a production-grade AWS starting point for a small frontend + backend + PostgreSQL project, with EKS, Flux and Terraform
   - the status line `v1 in progress — see docs/design.md`
-  - quick start: `flox activate`, then `make test`
+  - prerequisites: mise, Docker, `make`
+  - quick start: `mise install`, then `mise exec -- make test`
 - **`docs/design.md` "Verify first" table:**
   - row 1 (provider honours `AWS_ENDPOINT_URL`): `Answered in slice 0`, plus the gaps if any
-  - row 6 (betterleaks staged scan and Flox actions): `Answered in slice 0`
+  - row 6 (betterleaks staged scan and `jdx/mise-action`): `Answered in slice 0`
 - **The spec's status line:** `Implemented 2026-MM-DD`, with the actual date.
 
 Then:
@@ -558,7 +567,7 @@ Expected: the push run on `master` succeeds, and the `secrets` job took the `bef
 
 ```bash
 D=$(mktemp -d) && git clone https://github.com/asukhov-sciencesoft/aws-infra-template.git "$D/r" && cd "$D/r"
-flox activate -- sh -c 'terraform version | head -1; betterleaks version; git config core.hooksPath'
+mise install --locked && mise exec -- sh -c 'terraform version | head -1; betterleaks version; git config core.hooksPath'
 cd - && rm -rf "$D"
 ```
-Expected: the Terraform and betterleaks versions match `.flox/env/manifest.lock`, and the last line prints `.githooks`.
+Expected: the Terraform and betterleaks versions match `mise.lock`, the last line prints `.githooks`, and nothing asked for a login or token.

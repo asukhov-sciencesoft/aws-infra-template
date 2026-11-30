@@ -30,7 +30,7 @@ Starting from an empty AWS account and an empty GitHub org:
 ## Repository layout
 
 ```
-.flox/env/              tool versions: manifest + lockfile (ADR-0016)
+mise.toml, mise.lock    tool versions and their lockfile (ADR-0018)
 .githooks/              betterleaks pre-commit hook (ADR-0017)
 terraform/
   modules/              thin wrappers over pinned terraform-aws-modules,
@@ -142,7 +142,7 @@ The frontend always runs 2 replicas, and every app has a PodDisruptionBudget. Th
 
 ## CI/CD (GitHub Actions)
 
-Every job runs inside the Flox environment ([ADR-0016](adr/0016-flox-and-renovate.md)).
+Every job installs the tools pinned with mise ([ADR-0018](adr/0018-mise-and-renovate.md)).
 
 **On pull requests:**
 - betterleaks scans the PR's commits ([ADR-0017](adr/0017-betterleaks-secret-scanning.md))
@@ -160,12 +160,11 @@ Every job runs inside the Flox environment ([ADR-0016](adr/0016-flox-and-renovat
 - betterleaks scans the pushed commits
 
 **Weekly:**
-- self-hosted Renovate opens grouped PRs, with a separate PR for the emulator pin
-- a `flox upgrade` PR whenever the lockfile changes
+- self-hosted Renovate opens grouped PRs, including tool bumps in `mise.toml`, with a separate PR for the emulator pin
 - nothing merges automatically
 
 **Local:**
-- `flox activate` switches on the betterleaks pre-commit hook
+- `mise install` installs the pinned tools and switches on the betterleaks pre-commit hook
 - `make test` runs the same emulator tests as CI
 
 **Template versions:** the template is tagged `v0.x` so each project can record what it started from.
@@ -198,7 +197,8 @@ Every job runs inside the Flox environment ([ADR-0016](adr/0016-flox-and-renovat
 | Auto Mode's `TargetGroupBinding` accepts a target group created by Terraform | sandbox AWS account |
 | Alertmanager can publish to SNS using Pod Identity credentials | sandbox AWS account |
 | Auto Mode replaces nodes at least every 21 days (figure from memory, not checked against current docs) | AWS docs |
-| betterleaks v1.10.1 can scan staged changes; the names and inputs of Flox's GitHub Actions | locally / CI |
+| betterleaks v1.10.1 can scan staged changes; `jdx/mise-action` installs from `mise.lock` | locally / CI |
+| Renovate's `mise` manager refreshes `mise.lock` along with `mise.toml` | slice 7 |
 
 ## Decisions
 
@@ -219,5 +219,6 @@ Every job runs inside the Flox environment ([ADR-0016](adr/0016-flox-and-renovat
 | [0013](adr/0013-pod-security-baseline.md) | Pod security baseline without a policy engine |
 | [0014](adr/0014-ci-checks-and-roles.md) | CI checks and three least-privilege CI roles |
 | [0015](adr/0015-aws-emulator-tests.md) | Test Terraform against the AWS Emulator |
-| [0016](adr/0016-flox-and-renovate.md) | Pin tools with Flox; update dependencies with self-hosted Renovate |
+| [0016](adr/0016-flox-and-renovate.md) | ~~Pin tools with Flox~~ (superseded by 0018) |
 | [0017](adr/0017-betterleaks-secret-scanning.md) | Scan for secrets with betterleaks |
+| [0018](adr/0018-mise-and-renovate.md) | Pin tools with mise; update dependencies with self-hosted Renovate |

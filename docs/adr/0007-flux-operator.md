@@ -32,5 +32,5 @@ Both bootstrap methods commit Flux's own manifests into the repository and need 
 
 ## Consequences
 - Flux never writes to the repository, so Flux image automation is off the table ([ADR-0008](0008-protected-master-and-image-tag-commits.md)).
-- Flux minor-version upgrades arrive as Renovate PRs ([ADR-0016](0016-flox-and-renovate.md)).
+- Flux minor-version upgrades arrive as Renovate PRs ([ADR-0018](0018-mise-and-renovate.md)).
 - The deploy key's private key ends up in Terraform state. The state bucket is encrypted and access to it is restricted.

@@ -36,7 +36,7 @@ CI authenticates to AWS through **GitHub OIDC**, using three roles created in `b
 - images pushed to ECR with `ci-ecr-push`, and the tag committed through the GitHub App ([ADR-0008](0008-protected-master-and-image-tag-commits.md))
 - betterleaks scans the pushed commits
 
-**Local:** a `Makefile` (`bootstrap`, `plan`, `apply`, `test`, `destroy`) calls the scripts in `scripts/`. Every target runs inside the Flox environment ([ADR-0016](0016-flox-and-renovate.md)).
+**Local:** a `Makefile` (`bootstrap`, `plan`, `apply`, `test`, `destroy`) calls the scripts in `scripts/`. Every target uses the tools pinned with mise ([ADR-0018](0018-mise-and-renovate.md)).
 
 ## Alternatives Considered
 
