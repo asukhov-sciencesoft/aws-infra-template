@@ -192,12 +192,12 @@ Every job installs the tools pinned with mise ([ADR-0018](adr/0018-mise-and-reno
 
 | Assumption | Where it's checked |
 |---|---|
-| The Terraform AWS provider honours `AWS_ENDPOINT_URL` for every service we use when pointed at the emulator | locally, with the emulator |
+| The Terraform AWS provider honours `AWS_ENDPOINT_URL` for every service we use when pointed at the emulator | Answered in slice 0: yes, except `aws_s3_bucket` — the provider reads bucket tags through S3 Control, which the emulator can't serve ([ADR-0015](adr/0015-aws-emulator-tests.md)) |
 | Auto Mode nodes let `vlagent` read pod logs from the node's disk | sandbox AWS account |
 | Auto Mode's `TargetGroupBinding` accepts a target group created by Terraform | sandbox AWS account |
 | Alertmanager can publish to SNS using Pod Identity credentials | sandbox AWS account |
 | Auto Mode replaces nodes at least every 21 days (figure from memory, not checked against current docs) | AWS docs |
-| betterleaks v1.10.1 can scan staged changes; `jdx/mise-action` installs from `mise.lock` | locally / CI |
+| betterleaks v1.10.1 can scan staged changes; `jdx/mise-action` installs from `mise.lock` | Answered in slice 0: yes, both |
 | Renovate's `mise` manager refreshes `mise.lock` along with `mise.toml` | slice 7 |
 
 ## Decisions

@@ -1,6 +1,6 @@
 # Slice 0: Foundation — design
 
-**Status:** Approved by the user, 2026-11-30; revised the same day to use mise instead of Flox ([ADR-0018](../../adr/0018-mise-and-renovate.md)). Part of the v1 build described in [`docs/design.md`](../../design.md).
+**Status:** Implemented 2026-11-30. Approved by the user, 2026-11-30; revised the same day to use mise instead of Flox ([ADR-0018](../../adr/0018-mise-and-renovate.md)). Part of the v1 build described in [`docs/design.md`](../../design.md).
 
 ## Why
 
