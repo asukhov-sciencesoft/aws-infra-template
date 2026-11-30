@@ -10,6 +10,7 @@ terraform {
 
 # One minimal instance of every AWS service the template uses, applied against the AWS Emulator (ADR-0015).
 
+# tflint-ignore: terraform_unused_declarations # read only by tests/smoke.tftest.hcl
 data "aws_caller_identity" "current" {}
 
 resource "aws_vpc" "this" {
