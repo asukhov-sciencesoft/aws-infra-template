@@ -1,0 +1,50 @@
+# Throwaway (slice 1b): proves the CI roles' trust rules from a pull request. Never merged.
+name: oidc-check
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  roles:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: Assume ci-plan (must succeed)
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/aws-infra-template-ci-plan
+          aws-region: eu-central-1
+          mask-aws-account-id: true
+      - name: Assume ci-apply (must be refused)
+        id: apply
+        continue-on-error: true
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/aws-infra-template-ci-apply
+          aws-region: eu-central-1
+          mask-aws-account-id: true
+      - name: Assume ci-ecr-push (must be refused)
+        id: ecr
+        continue-on-error: true
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/aws-infra-template-ci-ecr-push
+          aws-region: eu-central-1
+          mask-aws-account-id: true
+      - name: Both must have been refused
+        env:
+          APPLY: ${{ steps.apply.outcome }}
+          ECR: ${{ steps.ecr.outcome }}
+        run: |
+          echo "ci-apply: $APPLY, ci-ecr-push: $ECR"
+          [ "$APPLY" = failure ] && [ "$ECR" = failure ]
+
+  # GitHub must refuse to start this job: dev only deploys from master.
+  dev-env:
+    runs-on: ubuntu-latest
+    environment: dev
+    steps:
+      - run: echo "dev environment was reachable from a PR branch"
