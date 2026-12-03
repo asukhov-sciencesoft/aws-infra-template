@@ -48,8 +48,8 @@ gitops/
     base/  dev/         frontend, backend, database-role Job (plain Kustomize)
 services/
   frontend/  backend/   sample app source + Dockerfiles
-scripts/                emulator-test.sh, destroy.sh
-docs/                   this file, adr/
+scripts/                emulator-test.sh, bootstrap.sh, destroy.sh
+docs/                   this file, adr/, runbooks/
 .github/workflows/
 Makefile                bootstrap, plan, apply, test, destroy
 README.md               quick start, teardown, adding an environment, architecture diagram

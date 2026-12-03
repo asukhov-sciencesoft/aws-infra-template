@@ -30,4 +30,6 @@ FIRST_RUN=1 mise exec -- make bootstrap   # first time in an account
 mise exec -- make bootstrap               # afterwards
 ```
 
+Never use `FIRST_RUN=1` on an account that is already bootstrapped: it starts from empty state, and if that apply ever succeeded, `-force-copy` would overwrite the real state in the bucket.
+
 To remove everything again, follow the [wipe runbook](docs/runbooks/wipe-account.md).

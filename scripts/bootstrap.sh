@@ -24,7 +24,8 @@ trap 'echo "bootstrap: stopped; local state (if any) is kept in terraform/bootst
 if [ "${FIRST_RUN:-}" = 1 ] || [ -f "$D/terraform.tfstate" ]; then
   # Single-line form is invalid HCL (a block with a nested block).
   printf 'terraform {\n  backend "local" {}\n}\n' > "$D/backend_override.tf"
-  tf init -input=false
+  # -reconfigure: .terraform may already record the s3 backend (migrate done, check failed); local state wins here.
+  tf init -input=false -reconfigure
   tf apply
   rm "$D/backend_override.tf"
   tf init -input=false -migrate-state -force-copy -backend-config=backend.hcl

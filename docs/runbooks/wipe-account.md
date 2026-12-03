@@ -19,10 +19,19 @@ Point `.terraform` at the bucket first: `-migrate-state` copies from the backend
 
 ```sh
 cd terraform/bootstrap
+rm -f backend_override.tf   # a crashed bootstrap.sh may have left one; it would make this init silently local
 terraform init -input=false -reconfigure -backend-config=backend.hcl
 printf 'terraform {\n  backend "local" {}\n}\n' > backend_override.tf
 terraform init -input=false -migrate-state -force-copy
 terraform state list   # must be non-empty; if empty, stop and do not continue
+```
+
+Steps 3–4 force-delete the bucket and every state in it, so check that the `infra` and `platform` states are empty first:
+
+```sh
+terraform -chdir=../envs/dev/infra state list      # empty expected
+terraform -chdir=../envs/dev/platform state list   # empty expected
+aws s3 ls s3://<bucket from backend.hcl> --recursive   # nothing besides bootstrap/ keys and those two (now empty) states
 ```
 
 ## 3. Let the versioned bucket be deleted with its contents
@@ -43,9 +52,11 @@ cd ../..
 ## 5. Check that nothing is left
 
 ```sh
-# empty output expected (use the project name and region from terraform/bootstrap)
+# empty lists expected (use the project name and region from terraform/bootstrap)
 aws resourcegroupstaggingapi get-resources --region eu-central-1 --tag-filters Key=project,Values=aws-infra-template
 aws iam list-roles --query "Roles[?starts_with(RoleName, 'aws-infra-template-')].RoleName"
+# IAM is global and the tagging API may not list it: expect no token.actions.githubusercontent.com entry
+aws iam list-open-id-connect-providers
 # GitHub: no deploy keys, rulesets or `dev` environment
 gh api repos/{owner}/{repo}/keys
 gh api repos/{owner}/{repo}/rulesets
