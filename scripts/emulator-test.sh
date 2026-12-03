@@ -6,12 +6,13 @@ cd "$(dirname "$0")/.."
 PORT="${EMULATOR_PORT:-9297}"
 
 FILES=()  # plain read loop: macOS ships bash 3.2
-while IFS= read -r f; do FILES+=("$f"); done < <(find terraform -name .terraform -prune -o -path '*/tests/*.tftest.hcl' -print 2>/dev/null | sort)
+while IFS= read -r f; do FILES+=("$f"); done < <(find terraform -name .terraform -prune -o \( -name '*.tftest.hcl' -o -name '*.tftest.json' \) -print 2>/dev/null | sort)
 if [ "${#FILES[@]}" -eq 0 ]; then
   echo "emulator-test: no terraform tests found under terraform/" >&2
   exit 1
 fi
 # Account guard: every test provider must pin the emulator account, so a leaked real credential fails closed.
+# Checks root-level and .tftest.json files too (terraform test loads them); a .json file never matches, so it is refused.
 for f in "${FILES[@]}"; do
   if ! grep -qE '^[[:space:]]*allowed_account_ids[[:space:]]*=[[:space:]]*\[[[:space:]]*"000000000000"[[:space:]]*\]' "$f"; then
     echo "emulator-test: $f has no allowed_account_ids = [\"000000000000\"] guard" >&2
@@ -19,7 +20,7 @@ for f in "${FILES[@]}"; do
   fi
 done
 DIRS=()
-while IFS= read -r d; do DIRS+=("$d"); done < <(printf '%s\n' "${FILES[@]}" | sed 's#/tests/[^/]*$##' | sort -u)
+while IFS= read -r d; do DIRS+=("$d"); done < <(printf '%s\n' "${FILES[@]}" | sed -e 's#/[^/]*$##' -e 's#/tests$##' | sort -u)  # dirname, minus a trailing /tests
 
 if ! docker info >/dev/null 2>&1; then
   echo "emulator-test: Docker is not reachable — start Docker and retry" >&2
