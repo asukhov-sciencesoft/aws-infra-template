@@ -54,6 +54,11 @@ run "bootstrap" {
   }
 
   assert {
+    condition     = github_repository_deploy_key.flux.key == jsondecode(aws_secretsmanager_secret_version.flux_deploy_key.secret_string)["identity.pub"]
+    error_message = "Deploy key must be the identity.pub stored in the secret."
+  }
+
+  assert {
     condition = (
       github_repository_ruleset.master.enforcement == "active" &&
       length(github_repository_ruleset.master.bypass_actors) == 0 &&
@@ -67,19 +72,20 @@ run "bootstrap" {
 
   assert {
     condition = (
-      toset([for c in github_repository_ruleset.master.rules[0].required_status_checks[0].required_check : c.context]) == toset(keys(yamldecode(file("../../.github/workflows/checks.yml")).jobs)) &&
+      toset([for c in github_repository_ruleset.master.rules[0].required_status_checks[0].required_check : c.context]) == toset([for k, j in yamldecode(file("../../.github/workflows/checks.yml")).jobs : try(j.name, k)]) &&
       alltrue([for c in github_repository_ruleset.master.rules[0].required_status_checks[0].required_check : c.integration_id == 15368])
     )
-    error_message = "Required checks must equal the checks.yml jobs, each from GitHub Actions (15368)."
+    error_message = "Required checks must equal the checks.yml job names (key if unnamed), each from GitHub Actions (15368)."
   }
 
   assert {
     condition = (
+      !github_repository_environment.dev.can_admins_bypass &&
       github_repository_environment.dev.deployment_branch_policy[0].custom_branch_policies &&
       !github_repository_environment.dev.deployment_branch_policy[0].protected_branches &&
       github_repository_environment_deployment_policy.dev_master.branch_pattern == "master"
     )
-    error_message = "dev must allow only the master branch through a custom branch policy."
+    error_message = "dev must allow only the master branch through a custom branch policy, with no admin bypass."
   }
 
   assert {

@@ -18,7 +18,8 @@ provider "github" {
 
 locals {
   # One source for the name, so the backend and the bucket can't drift.
-  state_bucket_name = regex("bucket\\s*=\\s*\"([^\"]+)\"", file("${path.module}/backend.hcl"))[0]
+  # Anchored to a line start, so a commented-out `# bucket = ...` can't match.
+  state_bucket_name = regex("(?m)^\\s*bucket\\s*=\\s*\"([^\"]+)\"", file("${path.module}/backend.hcl"))[0]
 }
 
 module "state_bucket" {
@@ -65,9 +66,11 @@ resource "github_repository_deploy_key" "flux" {
 }
 
 # Only master may deploy to dev, which is what makes ci-apply's environment:dev trust safe.
+# No admin bypass: the branch policy is the only thing keeping ci-apply away from PR code.
 resource "github_repository_environment" "dev" {
-  repository  = var.github_repo
-  environment = "dev"
+  repository        = var.github_repo
+  environment       = "dev"
+  can_admins_bypass = false
 
   deployment_branch_policy {
     protected_branches     = false

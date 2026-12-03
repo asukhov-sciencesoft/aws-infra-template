@@ -4,7 +4,7 @@ variable "project" {
 }
 
 variable "region" {
-  description = "AWS region."
+  description = "AWS region. Must match region in backend.hcl (the state bucket name embeds it too)."
   type        = string
   default     = "eu-central-1"
 }

@@ -27,6 +27,11 @@ run "trust" {
   }
 
   assert {
+    condition     = alltrue([for r in aws_iam_role.this : length(jsondecode(r.assume_role_policy).Statement) == 1])
+    error_message = "Every trust policy must have exactly one statement (the asserts below inspect only Statement[0])."
+  }
+
+  assert {
     condition = alltrue([
       for r in aws_iam_role.this :
       jsondecode(r.assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:aud"] == "sts.amazonaws.com"
