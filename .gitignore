@@ -7,3 +7,5 @@ terraform/emulator-smoke/.terraform.lock.hcl
 .superpowers/
 mise.local.toml
 mise.local.lock
+/.envrc
+terraform/modules/*/.terraform.lock.hcl
