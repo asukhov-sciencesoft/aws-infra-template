@@ -25,7 +25,7 @@ Starting from an empty AWS account and an empty GitHub org:
 3. A temporary pod inside the VPC gets HTTP 200 from the internal NLB.
 4. Grafana shows dashboards, and a test alert fired by hand arrives by email.
 5. Logs can be searched in Grafana.
-6. `make destroy` removes everything.
+6. `make destroy` removes `infra` and `platform`; [the wipe runbook](runbooks/wipe-account.md) also removes `bootstrap`.
 
 ## Repository layout
 
@@ -199,6 +199,7 @@ Every job installs the tools pinned with mise ([ADR-0018](adr/0018-mise-and-reno
 | Auto Mode replaces nodes at least every 21 days (figure from memory, not checked against current docs) | AWS docs |
 | betterleaks v1.10.1 can scan staged changes; `jdx/mise-action` installs from `mise.lock` | Answered in slice 0: yes, both |
 | Renovate's `mise` manager refreshes `mise.lock` along with `mise.toml` | slice 7 |
+| GitHub OIDC trust rules refuse `ci-apply`/`ci-ecr-push`/`dev` from a PR | slice 1b |
 
 ## Decisions
 

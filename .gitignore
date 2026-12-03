@@ -9,3 +9,5 @@ mise.local.toml
 mise.local.lock
 /.envrc
 terraform/modules/*/.terraform.lock.hcl
+terraform/bootstrap/account.auto.tfvars
+backend_override.tf
