@@ -1,6 +1,7 @@
 provider "aws" {
-  region            = "eu-central-1"
-  s3_use_path_style = true
+  region              = "eu-central-1"
+  s3_use_path_style   = true
+  allowed_account_ids = ["000000000000"]
   # no endpoints {} block: the provider must reach the emulator via AWS_ENDPOINT_URL alone
 }
 
