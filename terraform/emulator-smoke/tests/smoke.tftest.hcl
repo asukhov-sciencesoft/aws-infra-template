@@ -42,7 +42,7 @@ run "smoke" {
     error_message = "aws_iam_role.node has no arn."
   }
 
-  # emulator gap at 1.0.888: provider reads bucket tags via S3 Control, whose account-ID host prefix can't reach the emulator (https://docs.aws.amazon.com/emulator/latest/userguide/point-sdk-to-emulator.html#point-sdk-host-names)
+  # emulator gap (still at 1.0.1031): provider reads bucket tags via S3 Control, whose account-ID host prefix can't reach the emulator (https://github.com/aws/aws-emulator/issues/56)
   # assert {
   #   condition     = aws_s3_bucket.this.arn != ""
   #   error_message = "aws_s3_bucket.this has no arn."
