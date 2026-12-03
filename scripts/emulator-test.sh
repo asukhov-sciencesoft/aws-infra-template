@@ -5,6 +5,23 @@ cd "$(dirname "$0")/.."
 
 PORT="${EMULATOR_PORT:-9297}"
 
+FILES=()  # plain read loop: macOS ships bash 3.2
+while IFS= read -r f; do FILES+=("$f"); done < <(find terraform -name .terraform -prune -o \( -name '*.tftest.hcl' -o -name '*.tftest.json' \) -print 2>/dev/null | sort)
+if [ "${#FILES[@]}" -eq 0 ]; then
+  echo "emulator-test: no terraform tests found under terraform/" >&2
+  exit 1
+fi
+# Account guard: every test provider must pin the emulator account, so a leaked real credential fails closed.
+# Checks root-level and .tftest.json files too (terraform test loads them); a .json file never matches, so it is refused.
+for f in "${FILES[@]}"; do
+  if ! grep -qE '^[[:space:]]*allowed_account_ids[[:space:]]*=[[:space:]]*\[[[:space:]]*"000000000000"[[:space:]]*\]' "$f"; then
+    echo "emulator-test: $f has no allowed_account_ids = [\"000000000000\"] guard" >&2
+    exit 1
+  fi
+done
+DIRS=()
+while IFS= read -r d; do DIRS+=("$d"); done < <(printf '%s\n' "${FILES[@]}" | sed -e 's#/[^/]*$##' -e 's#/tests$##' | sort -u)  # dirname, minus a trailing /tests
+
 if ! docker info >/dev/null 2>&1; then
   echo "emulator-test: Docker is not reachable — start Docker and retry" >&2
   exit 1
@@ -48,15 +65,9 @@ export AWS_ENDPOINT_URL="https://127.0.0.1:$PORT"
 export AWS_SHARED_CREDENTIALS_FILE="$DIR/emulator_credentials" AWS_CONFIG_FILE="$DIR/config" AWS_CA_BUNDLE="$DIR/ca.pem"
 export AWS_EC2_METADATA_DISABLED=true AWS_DISABLE_HOST_PREFIX_INJECTION=true AWS_REGION=eu-central-1
 
-[[ "$AWS_ENDPOINT_URL" == https://127.0.0.1:* ]] || { echo "emulator-test: refusing to run, AWS_ENDPOINT_URL is not the local emulator" >&2; exit 1; }
-
-DIRS=()  # plain read loop: macOS ships bash 3.2
-while IFS= read -r d; do DIRS+=("$d"); done < <(find terraform -name .terraform -prune -o -path '*/tests/*.tftest.hcl' -print 2>/dev/null \
-  | sed 's#/tests/[^/]*$##' | sort -u)
-if [ "${#DIRS[@]}" -eq 0 ]; then
-  echo "emulator-test: no terraform tests found under terraform/" >&2
-  exit 1
-fi
+# Hide GitHub credentials: the GitHub provider also falls back to `gh auth token`, run through GH_PATH.
+unset GITHUB_TOKEN GH_TOKEN GITHUB_APP_ID GITHUB_APP_INSTALLATION_ID GITHUB_APP_PEM_FILE
+export GH_PATH=false
 
 results=(); failed=0
 for dir in "${DIRS[@]}"; do
