@@ -2,7 +2,7 @@
 
 For the end of the project. Removes everything this repo created, including `bootstrap`.
 
-Needs AWS CLI v2 and Terraform (via `mise exec --`); slice 1b adds `awscli` to `mise.toml`. Use the same admin credentials as `make bootstrap` (see the `export-credentials` fallback in `scripts/bootstrap.sh`), and a `gh` login.
+Needs AWS CLI v2 (not pinned in `mise.toml`) and Terraform (via `mise exec --`), with `AWS_REGION` set. Use the same admin credentials as `make bootstrap` (see the `export-credentials` fallback in `scripts/bootstrap.sh`), and a `gh` login.
 
 ## 1. Destroy `infra` and `platform`
 

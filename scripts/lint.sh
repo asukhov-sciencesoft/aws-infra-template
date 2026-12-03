@@ -5,8 +5,11 @@ cd "$(dirname "$0")/.."
 
 terraform fmt -check -recursive terraform
 
+# Own data dirs: a bootstrapped checkout's .terraform records the real S3 backend, which init -backend=false still reads.
+TFDATA=$(mktemp -d); trap 'rm -rf "$TFDATA"' EXIT
 find terraform -name .terraform -prune -o -name '*.tf' -print | xargs -r -n1 dirname | sort -u | while read -r dir; do
   echo "Validating $dir"
+  export TF_DATA_DIR="$TFDATA/${dir//\//_}"
   terraform -chdir="$dir" init -backend=false -input=false >/dev/null
   terraform -chdir="$dir" validate
 done

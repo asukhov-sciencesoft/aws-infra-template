@@ -6,8 +6,7 @@ provider "aws" {
 
 variables {
   project               = "tpl"
-  github_owner          = "acme"
-  github_repo           = "app"
+  subject_prefix        = "repo:acme@111/app@222"
   state_bucket_arn      = "arn:aws:s3:::tpl-tfstate"
   deploy_key_secret_arn = "arn:aws:secretsmanager:eu-central-1:000000000000:secret:tpl/flux-deploy-key-AbCdEf"
 }
@@ -18,9 +17,9 @@ run "trust" {
   assert {
     condition = alltrue([
       for k, sub in {
-        "ci-plan"     = "repo:acme/app:pull_request"
-        "ci-apply"    = "repo:acme/app:environment:dev"
-        "ci-ecr-push" = "repo:acme/app:ref:refs/heads/master"
+        "ci-plan"     = "repo:acme@111/app@222:pull_request"
+        "ci-apply"    = "repo:acme@111/app@222:environment:dev"
+        "ci-ecr-push" = "repo:acme@111/app@222:ref:refs/heads/master"
       } : jsondecode(aws_iam_role.this[k].assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"] == sub
     ])
     error_message = "Each role must trust exactly its own sub claim."
@@ -80,4 +79,14 @@ run "permissions" {
     ] == [["arn:aws:ecr:eu-central-1:000000000000:repository/tpl-*"]]
     error_message = "ci-ecr-push must be scoped to tpl-* repositories."
   }
+}
+
+run "rejects_mutable_prefix" {
+  command = plan
+
+  variables {
+    subject_prefix = "repo:acme/app"
+  }
+
+  expect_failures = [var.subject_prefix]
 }
