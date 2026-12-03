@@ -9,18 +9,20 @@ Needs AWS CLI v2 and Terraform (via `mise exec --`); slice 1b adds `awscli` to `
 `make destroy` does this once it exists (slice 8). Until then, newest first:
 
 ```sh
-terraform -chdir=terraform/platform destroy
-terraform -chdir=terraform/infra destroy
+terraform -chdir=terraform/envs/dev/platform destroy
+terraform -chdir=terraform/envs/dev/infra destroy
 ```
 
 ## 2. Move `bootstrap` state back to local
 
-Same override as `scripts/bootstrap.sh` (gitignored):
+Point `.terraform` at the bucket first: `-migrate-state` copies from the backend `.terraform` has recorded, and a fresh clone or a deleted `.terraform` has none (it would migrate nothing). Then use the same override as `scripts/bootstrap.sh` (gitignored):
 
 ```sh
 cd terraform/bootstrap
+terraform init -input=false -reconfigure -backend-config=backend.hcl
 printf 'terraform {\n  backend "local" {}\n}\n' > backend_override.tf
 terraform init -input=false -migrate-state -force-copy
+terraform state list   # must be non-empty; if empty, stop and do not continue
 ```
 
 ## 3. Let the versioned bucket be deleted with its contents
