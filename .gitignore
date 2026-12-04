@@ -11,3 +11,4 @@ terraform/modules/*/.terraform.lock.hcl
 account.auto.tfvars
 *_override.tf
 terraform/modules/**/.terraform.lock.hcl
+.tfdata/

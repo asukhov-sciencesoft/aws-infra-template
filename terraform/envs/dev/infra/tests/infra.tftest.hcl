@@ -59,6 +59,36 @@ run "apply" {
     condition     = output.target_group_arn != ""
     error_message = "target group ARN must be set"
   }
+
+  assert {
+    condition     = output.vpc_id != ""
+    error_message = "vpc_id must be set"
+  }
+
+  assert {
+    condition     = length(output.isolated_subnet_ids) > 0
+    error_message = "isolated_subnet_ids must be set"
+  }
+
+  assert {
+    condition     = output.cluster_endpoint != ""
+    error_message = "cluster_endpoint must be set"
+  }
+
+  assert {
+    condition     = output.nlb_dns_name != ""
+    error_message = "nlb_dns_name must be set"
+  }
+
+  assert {
+    condition     = output.nlb_security_group_id != ""
+    error_message = "nlb_security_group_id must be set"
+  }
+
+  assert {
+    condition     = output.alerts_topic_arn != ""
+    error_message = "alerts_topic_arn must be set"
+  }
 }
 
 run "rejects_bad_account_id" {

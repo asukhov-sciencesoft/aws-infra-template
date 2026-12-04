@@ -42,3 +42,7 @@ VPC, EKS Auto Mode, internal NLB, ECR and the alerts topic live in `terraform/en
 mise exec -- make plan
 mise exec -- make apply
 ```
+
+Terraform's working directory for this env is `.tfdata/dev-infra` (kept outside `terraform/` so `make lint` doesn't scan downloaded modules). If you run terraform by hand in `terraform/envs/dev/infra`, e.g. `terraform destroy`, first `export TF_DATA_DIR="$PWD/.tfdata/dev-infra"` from the repo root.
+
+awscli is not managed by mise, because its mise build doesn't run on NixOS. Use your system `aws` (v2).
