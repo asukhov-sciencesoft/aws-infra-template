@@ -11,3 +11,4 @@ mise.local.lock
 terraform/modules/*/.terraform.lock.hcl
 terraform/bootstrap/account.auto.tfvars
 *_override.tf
+terraform/modules/**/.terraform.lock.hcl
