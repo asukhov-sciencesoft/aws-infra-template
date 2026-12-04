@@ -17,4 +17,4 @@ done
 tflint --init --config "$PWD/.tflint.hcl"
 tflint --recursive --config "$PWD/.tflint.hcl"
 
-trivy config --exit-code 1 --severity HIGH,CRITICAL --skip-dirs terraform/emulator-smoke terraform
+trivy config --exit-code 1 --severity HIGH,CRITICAL terraform

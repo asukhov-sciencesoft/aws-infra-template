@@ -1,0 +1,62 @@
+provider "aws" {
+  region              = var.region
+  allowed_account_ids = [var.aws_account_id]
+
+  default_tags {
+    tags = {
+      project    = var.project
+      env        = "dev"
+      managed-by = "terraform"
+      repo       = "${var.github_owner}/${var.github_repo}"
+    }
+  }
+}
+
+locals {
+  name = "${var.project}-dev"
+}
+
+module "vpc" {
+  source = "../../../modules/vpc"
+
+  name = local.name
+}
+
+module "eks" {
+  source = "../../../modules/eks"
+
+  name                         = local.name
+  vpc_id                       = module.vpc.vpc_id
+  subnet_ids                   = module.vpc.private_subnet_ids
+  admin_principal_arns         = var.admin_principal_arns
+  endpoint_public_access_cidrs = var.endpoint_public_access_cidrs
+}
+
+module "nlb" {
+  source = "../../../modules/nlb"
+
+  name       = local.name
+  vpc_id     = module.vpc.vpc_id
+  vpc_cidr   = module.vpc.vpc_cidr
+  subnet_ids = module.vpc.private_subnet_ids
+}
+
+module "ecr" {
+  source   = "../../../modules/ecr"
+  for_each = toset(["frontend", "backend"])
+
+  name         = "${local.name}-${each.key}"
+  force_delete = true
+}
+
+# CloudWatch alarms and Budgets can't publish to a topic encrypted with the AWS-managed aws/sns key.
+#trivy:ignore:AWS-0095
+resource "aws_sns_topic" "alerts" {
+  name = "${local.name}-alerts"
+}
+
+resource "aws_sns_topic_subscription" "email" {
+  topic_arn = aws_sns_topic.alerts.arn
+  protocol  = "email"
+  endpoint  = var.alert_email
+}
