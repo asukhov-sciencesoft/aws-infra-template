@@ -25,7 +25,7 @@ run "apply" {
     admin_principal_arns = ["arn:aws:iam::000000000000:user/admin"]
   }
 
-  # Emulator 1.0.1031 lacks AmazonEKSComputePolicy, AmazonEKSBlockStoragePolicy, AmazonEKSLoadBalancingPolicy, AmazonEKSNetworkingPolicy, AmazonEKSWorkerNodeMinimalPolicy and AmazonEC2ContainerRegistryPullOnly (see aws/aws-emulator#708).
+  # Emulator 1.0.1031 lacks AmazonEKSComputePolicy, AmazonEKSBlockStoragePolicy, AmazonEKSLoadBalancingPolicy, AmazonEKSNetworkingPolicy, AmazonEKSWorkerNodeMinimalPolicy and AmazonEC2ContainerRegistryPullOnly (related: aws/aws-emulator#708 (same failure, other policy); dedicated issue pending).
   override_resource {
     target = module.this.aws_iam_role_policy_attachment.this
   }
@@ -94,6 +94,18 @@ run "rejects_bad_admin_arn" {
     vpc_id               = "vpc-00000000"
     subnet_ids           = ["subnet-00000000"]
     admin_principal_arns = ["admin"]
+  }
+
+  expect_failures = [var.admin_principal_arns]
+}
+
+run "rejects_empty_admin_list" {
+  command = plan
+
+  variables {
+    vpc_id               = "vpc-00000000"
+    subnet_ids           = ["subnet-00000000"]
+    admin_principal_arns = []
   }
 
   expect_failures = [var.admin_principal_arns]

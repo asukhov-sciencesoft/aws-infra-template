@@ -28,7 +28,8 @@ module "this" {
   authentication_mode                      = "API"
   enable_cluster_creator_admin_permissions = false
   access_entries = {
-    for i, arn in var.admin_principal_arns : "admin-${i}" => {
+    # keyed by ARN so reordering or removing one admin never replaces another's entry; toset drops duplicates
+    for arn in toset(var.admin_principal_arns) : arn => {
       principal_arn = arn
       policy_associations = {
         cluster_admin = {
