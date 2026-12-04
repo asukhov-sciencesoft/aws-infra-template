@@ -6,6 +6,7 @@ tflint = "0.66.0"
 trivy = "0.76.2"
 betterleaks = "1.10.1"
 jq = "1.8.2"
+kubectl = "1.37.3"
 
 [settings]
 lockfile = true

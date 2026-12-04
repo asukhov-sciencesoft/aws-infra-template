@@ -1,0 +1,49 @@
+output "vpc_id" {
+  description = "VPC ID."
+  value       = module.vpc.vpc_id
+}
+
+output "private_subnet_ids" {
+  description = "Private subnet IDs."
+  value       = module.vpc.private_subnet_ids
+}
+
+output "isolated_subnet_ids" {
+  description = "Isolated subnet IDs (no internet route), for RDS and Valkey."
+  value       = module.vpc.isolated_subnet_ids
+}
+
+output "cluster_name" {
+  description = "EKS cluster name."
+  value       = module.eks.cluster_name
+}
+
+output "cluster_endpoint" {
+  description = "EKS API endpoint."
+  value       = module.eks.cluster_endpoint
+}
+
+output "target_group_arn" {
+  description = "NLB target group ARN, for a TargetGroupBinding."
+  value       = module.nlb.target_group_arn
+}
+
+output "nlb_dns_name" {
+  description = "Internal NLB DNS name."
+  value       = module.nlb.dns_name
+}
+
+output "nlb_security_group_id" {
+  description = "NLB security group ID."
+  value       = module.nlb.security_group_id
+}
+
+output "alerts_topic_arn" {
+  description = "SNS alerts topic ARN."
+  value       = aws_sns_topic.alerts.arn
+}
+
+output "ecr_repository_urls" {
+  description = "ECR repository URL per service."
+  value       = { for k, m in module.ecr : k => m.repository_url }
+}

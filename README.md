@@ -33,3 +33,12 @@ mise exec -- make bootstrap               # afterwards
 Never use `FIRST_RUN=1` on an account that is already bootstrapped: it starts from empty state, and if that apply ever succeeded, `-force-copy` would overwrite the real state in the bucket.
 
 To remove everything again, follow the [wipe runbook](docs/runbooks/wipe-account.md).
+
+## Plan and apply the dev infrastructure
+
+VPC, EKS Auto Mode, internal NLB, ECR and the alerts topic live in `terraform/envs/dev/infra`. It needs the bootstrapped state bucket (`terraform/bootstrap/backend.hcl`) and a gitignored `terraform/envs/dev/infra/account.auto.tfvars` with `aws_account_id`, `admin_principal_arns` and `alert_email`. Select the credentials with `AWS_PROFILE`, then:
+
+```sh
+mise exec -- make plan
+mise exec -- make apply
+```
