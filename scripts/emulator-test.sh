@@ -72,6 +72,8 @@ export GH_PATH=false
 results=(); failed=0
 for dir in "${DIRS[@]}"; do
   echo "Testing $dir"
+  # Own data dir: a bootstrapped checkout's .terraform records the real S3 backend, which init -backend=false still reads.
+  export TF_DATA_DIR="$DIR/tfdata/${dir//\//_}"
   if terraform -chdir="$dir" init -backend=false -input=false && terraform -chdir="$dir" test; then
     results+=("PASS $dir")
   else

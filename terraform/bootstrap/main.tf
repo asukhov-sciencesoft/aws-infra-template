@@ -29,12 +29,21 @@ module "state_bucket" {
   force_destroy = var.state_bucket_force_destroy
 }
 
+# GitHub issues OIDC sub claims in the immutable format (owner and repo IDs included),
+# so a renamed or re-created repo with the same name can't match.
+data "github_user" "owner" {
+  username = var.github_owner
+}
+
+data "github_repository" "this" {
+  name = var.github_repo
+}
+
 module "github_oidc" {
   source = "../modules/github-oidc"
 
   project               = var.project
-  github_owner          = var.github_owner
-  github_repo           = var.github_repo
+  subject_prefix        = "repo:${var.github_owner}@${data.github_user.owner.id}/${var.github_repo}@${data.github_repository.this.repo_id}"
   state_bucket_arn      = module.state_bucket.arn
   deploy_key_secret_arn = aws_secretsmanager_secret.flux_deploy_key.arn
 }

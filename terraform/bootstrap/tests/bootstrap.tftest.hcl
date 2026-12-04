@@ -4,7 +4,16 @@ provider "aws" {
   allowed_account_ids = ["000000000000"]
 }
 
-mock_provider "github" {}
+mock_provider "github" {
+  override_data {
+    target = data.github_user.owner
+    values = { id = "111" }
+  }
+  override_data {
+    target = data.github_repository.this
+    values = { repo_id = 222 }
+  }
+}
 
 # The emulator can't create aws_s3_bucket with AWS provider >= 6.23
 # (https://github.com/aws/aws-emulator/issues/56); the bucket module has its own plan test.
@@ -25,6 +34,11 @@ variables {
 
 run "bootstrap" {
   command = apply
+
+  assert {
+    condition     = module.github_oidc.subjects["ci-plan"] == "repo:acme@111/app@222:pull_request"
+    error_message = "Trust policies must use GitHub's immutable sub format built from the owner and repo IDs."
+  }
 
   assert {
     condition     = output.state_bucket == "aws-infra-template-tfstate-eu-central-1"

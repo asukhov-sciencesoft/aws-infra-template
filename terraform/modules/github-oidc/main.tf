@@ -2,13 +2,11 @@ data "aws_caller_identity" "current" {}
 data "aws_region" "current" {}
 
 locals {
-  repo = "${var.github_owner}/${var.github_repo}"
-
   # Exact sub claims, no wildcards: each role is reachable from one workflow context only.
   subs = {
-    "ci-plan"     = "repo:${local.repo}:pull_request"
-    "ci-apply"    = "repo:${local.repo}:environment:dev"
-    "ci-ecr-push" = "repo:${local.repo}:ref:refs/heads/master"
+    "ci-plan"     = "${var.subject_prefix}:pull_request"
+    "ci-apply"    = "${var.subject_prefix}:environment:dev"
+    "ci-ecr-push" = "${var.subject_prefix}:ref:refs/heads/master"
   }
 
   managed_policies = {

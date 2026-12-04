@@ -65,6 +65,7 @@ Slice 1 counts as a failure, even if every check is green, when any of these hap
 - **`terraform test`** (Terraform 1.17) supports `mock_provider`, `override_resource` and `override_module`, and ignores the configuration's `backend` block. A `provider` block in a test file replaces the configuration's own.
 - **Pinned versions:** `terraform-aws-modules/s3-bucket/aws` 5.18.0, `terraform-aws-modules/iam/aws` 6.11.3 (its `iam-oidc-provider` and `iam-role` submodules support GitHub OIDC: `enable_github_oidc`, `oidc_subjects`), `integrations/github` 6.13.0, `hashicorp/tls` 4.4.2.
 - **GitHub OIDC:** pull requests from forks don't get an OIDC token, so a role trusting `pull_request` can only be assumed by PRs from branches in this repository.
+- **GitHub OIDC `sub` format (found in 1b):** this repo uses immutable subjects (`use_immutable_subject: true` in `GET /repos/{owner}/{repo}/actions/oidc/customization/sub`), so `sub` carries the owner and repo IDs. Trust policies must match that format exactly.
 - **Repository:** public, so rulesets and environment branch policies are available on the free plan.
 - **Credentials from `aws login`:** the user signs in with AWS CLI v2's `aws login` flow. The Terraform AWS provider has read those credentials since early 2026 (hashicorp/terraform-provider-aws#45316); one open report says it behaves differently from the CLI (#45817). Fallback if it bites: `eval "$(aws configure export-credentials --format env)"` before Terraform.
 - **The sandbox account's baseline is unknown:** whether it already has a GitHub OIDC provider (only one per URL per account) or organisation guardrails (SCPs, a required permissions boundary, mandatory tags, region limits).
@@ -232,6 +233,10 @@ The first run is explicit: `FIRST_RUN=1 make bootstrap`. A local `terraform.tfst
   - a last step fails the job unless both were refused
 - **Job `dev-env`** declares `environment: dev`. GitHub must refuse to run it, because the branch isn't `master`.
 - **Afterwards:** record the outcome in this spec, without ARNs or the account ID. Close the PR unmerged and delete the branch.
+- **Outcome (2026-12-03, PR #13):**
+  - First run: GitHub refused `dev-env`, but `ci-plan` was refused too. The repo issues OIDC `sub` claims in GitHub's immutable format, `repo:<owner>@<owner_id>/<repo>@<repo_id>:<context>`, and the trust policies expected `repo:<owner>/<repo>:<context>`.
+  - Fix: `github-oidc` takes a `subject_prefix` in the immutable format; `bootstrap` builds it from the `github_user` and `github_repository` data sources.
+  - Re-run: `ci-plan` assumed; `ci-apply` and `ci-ecr-push` refused (`Not authorized to perform sts:AssumeRoleWithWebIdentity`); `dev-env` refused ("not allowed to deploy to dev due to environment protection rules"). The account ID appears in none of the job logs. PR closed unmerged, branch deleted.
 
 ### Account check (slice 1b, before the first apply)
 

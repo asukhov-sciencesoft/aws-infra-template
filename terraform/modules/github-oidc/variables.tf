@@ -3,14 +3,14 @@ variable "project" {
   type        = string
 }
 
-variable "github_owner" {
-  description = "GitHub organisation or user that owns the repository."
+variable "subject_prefix" {
+  description = "Repo part of the GitHub OIDC sub claim, in GitHub's immutable format: repo:<owner>@<owner_id>/<repo>@<repo_id>."
   type        = string
-}
 
-variable "github_repo" {
-  description = "GitHub repository name."
-  type        = string
+  validation {
+    condition     = can(regex("^repo:[^/@*]+@[0-9]+/[^/@*:]+@[0-9]+$", var.subject_prefix))
+    error_message = "subject_prefix must look like repo:<owner>@<owner_id>/<repo>@<repo_id>."
+  }
 }
 
 variable "state_bucket_arn" {
