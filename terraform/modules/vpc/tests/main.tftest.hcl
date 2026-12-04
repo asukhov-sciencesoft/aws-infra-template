@@ -32,6 +32,17 @@ run "readback" {
   variables {
     vpc_id                   = run.apply.vpc_id
     isolated_route_table_ids = run.apply.isolated_route_table_ids
+    private_route_table_ids  = run.apply.private_route_table_ids
+  }
+
+  assert {
+    condition     = output.isolated_tables_read == 1
+    error_message = "The vpc module creates one shared isolated route table; it must have been read."
+  }
+
+  assert {
+    condition     = length(output.private_nat_routes) > 0
+    error_message = "Positive control: private route tables must route to a NAT gateway."
   }
 
   assert {
@@ -45,7 +56,7 @@ run "readback" {
   }
 
   assert {
-    condition     = toset(output.s3_endpoint_route_tables) == toset(run.apply.private_route_table_ids)
+    condition     = length(output.s3_endpoint_route_tables) > 0 && toset(output.s3_endpoint_route_tables) == toset(run.apply.private_route_table_ids)
     error_message = "S3 endpoint must be attached to the private route tables."
   }
 }
