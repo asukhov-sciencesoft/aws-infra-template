@@ -1,6 +1,14 @@
 data "aws_availability_zones" "available" {
   state = "available"
+
+  # Local Zones are opt-in and must never be picked
+  filter {
+    name   = "opt-in-status"
+    values = ["opt-in-not-required"]
+  }
 }
+
+data "aws_region" "current" {}
 
 locals {
   azs = slice(data.aws_availability_zones.available.names, 0, 3)
@@ -29,7 +37,7 @@ module "this" {
 
 resource "aws_vpc_endpoint" "s3" {
   vpc_id            = module.this.vpc_id
-  service_name      = "com.amazonaws.eu-central-1.s3"
+  service_name      = "com.amazonaws.${data.aws_region.current.region}.s3"
   vpc_endpoint_type = "Gateway"
   route_table_ids   = module.this.private_route_table_ids
 }

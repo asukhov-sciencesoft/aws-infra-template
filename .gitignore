@@ -7,7 +7,6 @@
 mise.local.toml
 mise.local.lock
 /.envrc
-terraform/modules/*/.terraform.lock.hcl
 account.auto.tfvars
 *_override.tf
 terraform/modules/**/.terraform.lock.hcl

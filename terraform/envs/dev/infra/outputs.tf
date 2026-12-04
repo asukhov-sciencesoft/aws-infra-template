@@ -23,6 +23,11 @@ output "cluster_endpoint" {
   value       = module.eks.cluster_endpoint
 }
 
+output "cluster_primary_security_group_id" {
+  description = "EKS primary cluster security group (nodes and pods); the NLB must be allowed to reach pods through it."
+  value       = module.eks.cluster_primary_security_group_id
+}
+
 output "target_group_arn" {
   description = "NLB target group ARN, for a TargetGroupBinding."
   value       = module.nlb.target_group_arn

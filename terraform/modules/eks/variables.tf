@@ -13,6 +13,7 @@ variable "subnet_ids" {
   type        = list(string)
 }
 
+# When standard support ends, EKS auto-upgrades the cluster: bump this default first, or the next plan tries to downgrade.
 variable "kubernetes_version" {
   description = "Kubernetes version of the control plane."
   type        = string

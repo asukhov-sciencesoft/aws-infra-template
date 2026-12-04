@@ -76,6 +76,11 @@ run "apply" {
   }
 
   assert {
+    condition     = output.cluster_primary_security_group_id != ""
+    error_message = "cluster_primary_security_group_id must be set"
+  }
+
+  assert {
     condition     = output.nlb_dns_name != ""
     error_message = "nlb_dns_name must be set"
   }

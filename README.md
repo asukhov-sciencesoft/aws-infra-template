@@ -8,6 +8,7 @@ A production-grade AWS starting point for a small frontend + backend + PostgreSQ
 
 - [mise](https://mise.jdx.dev/) (no account needed)
 - Docker
+- AWS CLI v2
 - `make`
 
 ## Quick start

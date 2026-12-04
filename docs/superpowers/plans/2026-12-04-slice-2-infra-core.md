@@ -243,7 +243,7 @@ git commit -m "feat(modules): internal nlb wrapper with TCP:80 listener and IP t
   - `endpoint_public_access_cidrs` (list, default `["0.0.0.0/0"]`)
   - `admin_principal_arns` (list of strings, no default)
 
-  Outputs `cluster_name`, `cluster_endpoint`, `cluster_certificate_authority_data`, `cluster_security_group_id`, `node_iam_role_name`.
+  Outputs `cluster_name`, `cluster_endpoint`, `cluster_certificate_authority_data`, `cluster_security_group_id` (extra control-plane SG), `cluster_primary_security_group_id` (the SG nodes and pods use), `node_iam_role_name`.
 
 - [ ] **Step 1: Write the readback helper and the failing test**
 
@@ -318,7 +318,7 @@ git commit -m "feat(modules): eks auto mode wrapper with standard support, audit
 - Consumes: Tasks 1–4.
 - Produces (outputs slice 3 reads):
   - `vpc_id`, `private_subnet_ids`, `isolated_subnet_ids`
-  - `cluster_name`, `cluster_endpoint`
+  - `cluster_name`, `cluster_endpoint`, `cluster_primary_security_group_id`
   - `target_group_arn`, `nlb_dns_name`, `nlb_security_group_id`
   - `alerts_topic_arn`
   - `ecr_repository_urls` (map: service → URL)
@@ -427,7 +427,7 @@ Run from the PR branch.
   - `kubectl run probe --image=public.ecr.aws/docker/library/busybox:stable --restart=Never -- sleep 300`, then `kubectl wait --for=condition=Ready pod/probe --timeout=10m` and `kubectl get nodes`. Expected: the pod is Ready, and there's one node.
   - `kubectl delete pod probe`.
   - A second `mise exec -- make plan` shows `No changes.`
-- [ ] **Step 6: Real destroy** (user approves). Run `mise exec -- terraform -chdir=terraform/envs/dev/infra destroy`. Expected: it finishes without manual help.
+- [ ] **Step 6: Real destroy** (user approves). From the repo root run `TF_DATA_DIR=$PWD/.tfdata/dev-infra mise exec -- terraform -chdir=terraform/envs/dev/infra destroy`. Expected: it finishes without manual help.
 - [ ] **Step 7: Nothing left.** Run each of these; each must print nothing:
 
   ```bash
