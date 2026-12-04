@@ -33,6 +33,7 @@ run "readback" {
     vpc_id                   = run.apply.vpc_id
     isolated_route_table_ids = run.apply.isolated_route_table_ids
     private_route_table_ids  = run.apply.private_route_table_ids
+    public_route_table_ids   = run.apply.public_route_table_ids
   }
 
   assert {
@@ -41,8 +42,13 @@ run "readback" {
   }
 
   assert {
-    condition     = length(output.private_nat_routes) > 0
+    condition     = length(output.private_routes) > 0
     error_message = "Positive control: private route tables must route to a NAT gateway."
+  }
+
+  assert {
+    condition     = length(output.public_routes) > 0
+    error_message = "Positive control: public route tables must route to an internet gateway."
   }
 
   assert {

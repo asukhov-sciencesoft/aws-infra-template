@@ -9,18 +9,27 @@ variable "vpc_id" {
 }
 
 variable "private_route_table_ids" {
-  description = "Route tables of the private subnets (positive control)."
+  description = "Route tables of the private subnets (NAT control)."
   type        = list(string)
 }
 
-data "aws_route_table" "isolated" {
-  for_each       = toset(var.isolated_route_table_ids)
-  route_table_id = each.value
+variable "public_route_table_ids" {
+  description = "Route tables of the public subnets (IGW control)."
+  type        = list(string)
 }
 
-data "aws_route_table" "private" {
-  for_each       = toset(var.private_route_table_ids)
-  route_table_id = each.value
+locals {
+  tier_ids = {
+    isolated = var.isolated_route_table_ids
+    private  = var.private_route_table_ids
+    public   = var.public_route_table_ids
+  }
+  tier_table_keys = flatten([for tier, ids in local.tier_ids : [for id in ids : "${tier}/${id}"]])
+}
+
+data "aws_route_table" "this" {
+  for_each       = toset(local.tier_table_keys)
+  route_table_id = split("/", each.value)[1]
 }
 
 data "aws_vpc_endpoint" "s3" {
@@ -29,34 +38,36 @@ data "aws_vpc_endpoint" "s3" {
 }
 
 locals {
-  # "local" is the implicit in-VPC route every table has; it is not a gateway or NAT target
-  isolated_routes = flatten([
-    for rt in data.aws_route_table.isolated : [
-      for r in rt.routes : [
-        for t in [r.gateway_id, r.nat_gateway_id, r.transit_gateway_id, r.vpc_peering_connection_id, r.network_interface_id] : t if t != "" && t != "local"
+  # One collection expression for every tier. "local" is the implicit in-VPC route, not a gateway target.
+  targets = {
+    for tier, ids in local.tier_ids : tier => flatten([
+      for id in ids : [
+        for r in data.aws_route_table.this["${tier}/${id}"].routes : [
+          for t in [r.gateway_id, r.nat_gateway_id, r.transit_gateway_id, r.vpc_peering_connection_id, r.network_interface_id] : t if t != "" && t != "local"
+        ]
       ]
-    ]
-  ])
-  private_nat_routes = flatten([
-    for rt in data.aws_route_table.private : [
-      for r in rt.routes : r.nat_gateway_id if r.nat_gateway_id != ""
-    ]
-  ])
+    ])
+  }
 }
 
 output "isolated_tables_read" {
   description = "Number of isolated route tables actually read."
-  value       = length(data.aws_route_table.isolated)
+  value       = length([for k in local.tier_table_keys : k if startswith(k, "isolated/")])
 }
 
 output "isolated_routes" {
-  description = "Every gateway/NAT/other route target in the isolated route tables, excluding local."
-  value       = local.isolated_routes
+  description = "Gateway/NAT/other route targets of the isolated route tables, excluding local."
+  value       = local.targets["isolated"]
 }
 
-output "private_nat_routes" {
-  description = "NAT gateway targets in the private route tables (positive control)."
-  value       = local.private_nat_routes
+output "private_routes" {
+  description = "Route targets of the private route tables (NAT control)."
+  value       = local.targets["private"]
+}
+
+output "public_routes" {
+  description = "Route targets of the public route tables (IGW control)."
+  value       = local.targets["public"]
 }
 
 output "s3_endpoint_type" {

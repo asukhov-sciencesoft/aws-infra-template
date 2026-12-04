@@ -32,3 +32,8 @@ output "private_route_table_ids" {
   description = "Route table IDs of the private subnets."
   value       = module.this.private_route_table_ids
 }
+
+output "public_route_table_ids" {
+  description = "Route table IDs of the public subnets."
+  value       = module.this.public_route_table_ids
+}
