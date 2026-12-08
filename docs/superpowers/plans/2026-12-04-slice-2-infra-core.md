@@ -432,7 +432,7 @@ Run from the PR branch.
 
   ```bash
   aws resourcegroupstaggingapi get-resources --tag-filters Key=project,Values=aws-infra-template Key=env,Values=dev --query 'ResourceTagMappingList[].ResourceARN' --output text
-  aws ec2 describe-instances --filters Name=tag:eks:eks-cluster-name,Values=aws-infra-template-dev Name=instance-state-name,Values=pending,running,stopping,stopped --query 'Reservations[].Instances[].InstanceId' --output text
+  aws ec2 describe-instances --include-managed-resources --filters Name=tag:eks:eks-cluster-name,Values=aws-infra-template-dev Name=instance-state-name,Values=pending,running,stopping,stopped --query 'Reservations[].Instances[].InstanceId' --output text
   aws ec2 describe-vpcs --filters Name=cidr,Values=10.20.0.0/16 --query 'Vpcs[].VpcId' --output text
   aws logs describe-log-groups --log-group-name-prefix /aws/eks/aws-infra-template-dev --query 'logGroups[].logGroupName' --output text
   aws ecr describe-repositories --query 'repositories[?starts_with(repositoryName,`aws-infra-template-dev`)].repositoryName' --output text
