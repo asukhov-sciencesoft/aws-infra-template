@@ -126,7 +126,7 @@ The frontend always runs 2 replicas, and every app has a PodDisruptionBudget. Th
   - the chart's default dashboards and alert rules, plus one app dashboard (request rate, errors, latency) kept as code
   - Flux failures alert through vmalert rules on Flux's metrics
 - **Alert routing:** Alertmanager publishes to the SNS topic. The always-firing Watchdog alert goes nowhere.
-- **NodePool:** amd64 and arm64, Spot and on-demand, with a CPU cap set by the tier. Our images are built for both architectures.
+- **NodePool:** amd64 and arm64, Spot and on-demand, with a CPU cap set by the tier. Our images are built for both architectures. Dev keeps nodes cheap: burstable `t` (for example `t3a.medium`, `t4g.medium`) alongside `c` and `m`, sizes `medium` and `large`, Spot preferred. Auto Mode won't launch anything with one vCPU or a nano/micro/small size, so 2 vCPU / 4 GiB is the floor. The built-in pools can't be edited, which is why this needs the custom pool. *(User's choice, 2026-12-08.)*
 - **Apps** (`app` namespace):
   - **Frontend:** nginx, 2 replicas. It forwards `/api` to the backend. A `TargetGroupBinding` attaches its pods to the NLB's target group.
   - **Backend:** Go, scaled by an HPA sized from the tier, with a PodDisruptionBudget. It logs in to Postgres with short-lived IAM tokens.
