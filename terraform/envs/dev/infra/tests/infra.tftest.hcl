@@ -1,0 +1,117 @@
+provider "aws" {
+  region              = "eu-central-1"
+  s3_use_path_style   = true
+  allowed_account_ids = ["000000000000"]
+}
+
+variables {
+  project              = "tpl"
+  aws_account_id       = "000000000000"
+  admin_principal_arns = ["arn:aws:iam::000000000000:user/admin"]
+  alert_email          = "alerts@example.com"
+  github_owner         = "acme"
+  github_repo          = "app"
+}
+
+run "apply" {
+  command = apply
+
+  # Emulator 1.0.1031 lacks AmazonEKSComputePolicy, AmazonEKSBlockStoragePolicy, AmazonEKSLoadBalancingPolicy, AmazonEKSNetworkingPolicy, AmazonEKSWorkerNodeMinimalPolicy and AmazonEC2ContainerRegistryPullOnly (related: aws/aws-emulator#708 (same failure, other policy); dedicated issue pending).
+  override_resource {
+    target = module.eks.module.this.aws_iam_role_policy_attachment.this
+  }
+
+  override_resource {
+    target = module.eks.module.this.aws_iam_role_policy_attachment.eks_auto
+  }
+
+  assert {
+    condition     = output.cluster_name == "tpl-dev"
+    error_message = "cluster name must be <project>-dev"
+  }
+
+  assert {
+    condition     = keys(output.ecr_repository_urls) == ["backend", "frontend"]
+    error_message = "one ECR repository per service"
+  }
+
+  assert {
+    condition     = alltrue([for s, u in output.ecr_repository_urls : endswith(u, "/tpl-dev-${s}")])
+    error_message = "ECR repositories must be named <project>-dev-<service>"
+  }
+
+  assert {
+    condition     = aws_sns_topic.alerts.name == "tpl-dev-alerts"
+    error_message = "alerts topic name"
+  }
+
+  assert {
+    condition     = aws_sns_topic_subscription.email.protocol == "email"
+    error_message = "subscription protocol"
+  }
+
+  assert {
+    condition     = aws_sns_topic_subscription.email.endpoint == "alerts@example.com"
+    error_message = "subscription endpoint"
+  }
+
+  assert {
+    condition     = output.target_group_arn != ""
+    error_message = "target group ARN must be set"
+  }
+
+  assert {
+    condition     = output.vpc_id != ""
+    error_message = "vpc_id must be set"
+  }
+
+  assert {
+    condition     = length(output.isolated_subnet_ids) > 0
+    error_message = "isolated_subnet_ids must be set"
+  }
+
+  assert {
+    condition     = output.cluster_endpoint != ""
+    error_message = "cluster_endpoint must be set"
+  }
+
+  assert {
+    condition     = output.cluster_primary_security_group_id != ""
+    error_message = "cluster_primary_security_group_id must be set"
+  }
+
+  assert {
+    condition     = output.nlb_dns_name != ""
+    error_message = "nlb_dns_name must be set"
+  }
+
+  assert {
+    condition     = output.nlb_security_group_id != ""
+    error_message = "nlb_security_group_id must be set"
+  }
+
+  assert {
+    condition     = output.alerts_topic_arn != ""
+    error_message = "alerts_topic_arn must be set"
+  }
+}
+
+run "rejects_bad_account_id" {
+  command = plan
+
+  variables {
+    aws_account_id = "123"
+  }
+
+  expect_failures = [var.aws_account_id]
+}
+
+run "rejects_bad_email" {
+  command = plan
+
+  variables {
+    alert_email = "nope"
+  }
+
+  expect_failures = [var.alert_email]
+}

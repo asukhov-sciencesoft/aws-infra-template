@@ -3,11 +3,11 @@
 *.tfstate
 *.tfstate.*
 *.tfplan
-terraform/emulator-smoke/.terraform.lock.hcl
 .superpowers/
 mise.local.toml
 mise.local.lock
 /.envrc
-terraform/modules/*/.terraform.lock.hcl
-terraform/bootstrap/account.auto.tfvars
+account.auto.tfvars
 *_override.tf
+terraform/modules/**/.terraform.lock.hcl
+.tfdata/
