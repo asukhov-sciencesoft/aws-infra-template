@@ -92,7 +92,7 @@ docs/design.md, docs/adr/0005-…    NodePool now lives in platform
 
 ### Module `flux`
 
-Our own module (design.md lists `flux` among the three). Inputs: the Git URL, the branch, the path, the deploy key's private and public halves, the Flux version (default `2.10.x`) and the chart version (default `0.64.1`).
+Our own module (design.md lists `flux` among the three). Inputs: the Git URL, the branch, the path, the deploy key's private and public halves, the `cluster-vars` map, the Flux version (default `2.10.x`) and the chart version (default `0.64.1`).
 
 - **Namespace** `flux-system`, created by the module so the Secret can go in before the charts.
 - **Secret** `flux-system`: `identity`, `identity.pub`, `known_hosts`. `known_hosts` holds GitHub's published SSH host keys, kept as a constant in the module with a link to GitHub's docs page.
@@ -121,7 +121,7 @@ Our own module (design.md lists `flux` among the three). Inputs: the Git URL, th
   - `limits.cpu` = `tier.nodepool_cpu_limit`
   - disruption: consolidate when empty or underutilized
 - **`module "flux"`** with `depends_on` the NodePool, so Flux's pods always have a pool.
-- **`cluster-vars`** ConfigMap in `flux-system`. Keys in `snake_case` (Flux substitution rejects dashes): `cluster_name`, `region`, `vpc_id`, `target_group_arn`, `nlb_dns_name`, `alerts_topic_arn`, `ecr_frontend_url`, `ecr_backend_url`. Also depends on the `flux` module, which creates the namespace. Never secrets (ADR-0005).
+- **`cluster-vars`** ConfigMap in `flux-system`. Keys in `snake_case` (Flux substitution rejects dashes): `cluster_name`, `region`, `vpc_id`, `target_group_arn`, `nlb_dns_name`, `alerts_topic_arn`, `ecr_frontend_url`, `ecr_backend_url`. `platform` passes the map to the `flux` module. The module creates the ConfigMap before the `flux-instance` chart, because the `infrastructure` Kustomization fails without it and the chart's health check would then fail the apply. Never secrets (ADR-0005).
 
 ### `gitops/`
 
