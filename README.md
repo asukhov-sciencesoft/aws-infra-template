@@ -44,6 +44,8 @@ mise exec -- make plan
 mise exec -- make apply
 ```
 
-Terraform's working directory for this env is `.tfdata/dev-infra` (kept outside `terraform/` so `make lint` doesn't scan downloaded modules). If you run terraform by hand in `terraform/envs/dev/infra`, e.g. `terraform destroy`, first `export TF_DATA_DIR="$PWD/.tfdata/dev-infra"` from the repo root.
+`make plan` and `make apply` run `infra` first, then `platform` (the custom NodePool, Flux and `cluster-vars`). `platform` needs its own gitignored `terraform/envs/dev/platform/account.auto.tfvars` with `aws_account_id`. On a fresh account the `platform` plan fails until `infra` is applied, because it reads the `infra` state. To test unmerged `gitops/` changes, set `TF_VAR_flux_branch=<branch>` so Flux syncs that branch.
+
+Terraform's working directories are `.tfdata/dev-infra` and `.tfdata/dev-platform` (kept outside `terraform/` so `make lint` doesn't scan downloaded modules). If you run terraform by hand in `terraform/envs/dev/infra` or `platform`, e.g. `terraform destroy`, first `export TF_DATA_DIR="$PWD/.tfdata/dev-infra"` (or `dev-platform`) from the repo root.
 
 awscli is not managed by mise, because its mise build doesn't run on NixOS. Use your system `aws` (v2).
