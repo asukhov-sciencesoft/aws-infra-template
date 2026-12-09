@@ -7,6 +7,8 @@ trivy = "0.76.2"
 betterleaks = "1.10.1"
 jq = "1.8.2"
 kubectl = "1.37.3"
+kustomize = "5.8.3"
+kubeconform = "0.8.0"
 
 [settings]
 lockfile = true
