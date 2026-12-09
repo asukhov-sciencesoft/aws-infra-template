@@ -44,7 +44,7 @@ mise exec -- make plan
 mise exec -- make apply
 ```
 
-`make plan` and `make apply` run `infra` first, then `platform` (the custom NodePool, Flux and `cluster-vars`). `platform` needs its own gitignored `terraform/envs/dev/platform/account.auto.tfvars` with `aws_account_id`. On a fresh account the `platform` plan fails until `infra` is applied, because it reads the `infra` state. To test unmerged `gitops/` changes, set `TF_VAR_flux_branch=<branch>` so Flux syncs that branch.
+`make plan` and `make apply` run `infra` first, then `platform` (the custom NodePool, Flux and `cluster-vars`). `platform` needs its own gitignored `terraform/envs/dev/platform/account.auto.tfvars` with `aws_account_id`. On a fresh account the `platform` plan fails until `infra` is applied, because it reads the `infra` state. To test unmerged `gitops/` changes, set `TF_VAR_flux_branch=<branch>` so Flux syncs that branch. The `platform` state logs in to the cluster with a 15-minute token read at plan time, so approve its apply promptly, and re-plan a saved plan older than about 5 minutes.
 
 Terraform's working directories are `.tfdata/dev-infra` and `.tfdata/dev-platform` (kept outside `terraform/` so `make lint` doesn't scan downloaded modules). If you run terraform by hand in `terraform/envs/dev/infra` or `platform`, e.g. `terraform destroy`, first `export TF_DATA_DIR="$PWD/.tfdata/dev-infra"` (or `dev-platform`) from the repo root.
 

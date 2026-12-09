@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Static checks for everything under terraform/; stops at the first failure.
+# Static checks for terraform/ and gitops/; stops at the first failure.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

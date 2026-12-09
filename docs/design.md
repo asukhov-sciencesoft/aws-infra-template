@@ -39,7 +39,7 @@ terraform/
   bootstrap/            run once per account, locally, by an admin
   envs/dev/
     infra/              AWS resources                              (state 1)
-    platform/           Flux Operator, FluxInstance, cluster-vars  (state 2)
+    platform/           NodePool, Flux Operator, FluxInstance, cluster-vars  (state 2)
 gitops/
   clusters/dev/         Flux entry point for the dev cluster
   infrastructure/
@@ -198,7 +198,7 @@ Every job installs the tools pinned with mise ([ADR-0018](adr/0018-mise-and-reno
 | Auto Mode's `TargetGroupBinding` accepts a target group created by Terraform | sandbox AWS account |
 | Auto Mode starts a node for a pending pod on the built-in pools | slice 2 |
 | Alertmanager can publish to SNS using Pod Identity credentials | sandbox AWS account |
-| Auto Mode replaces nodes at least every 21 days (figure from memory, not checked against current docs) | No: 14 days by default (`expireAfter: 336h`), per the AWS docs, checked 2026-12-08 |
+| Auto Mode replaces nodes at least every 21 days (figure from memory, not checked against current docs) | Yes: Auto Mode caps a node's lifetime at 21 days (`expireAfter` + `terminationGracePeriod`); the default `expireAfter` is 336h (14 days). Per the AWS docs, checked 2026-12-09 |
 | betterleaks v1.10.1 can scan staged changes; `jdx/mise-action` installs from `mise.lock` | Answered in slice 0: yes, both |
 | Renovate's `mise` manager refreshes `mise.lock` along with `mise.toml` | slice 7 |
 | GitHub OIDC trust rules refuse `ci-apply`/`ci-ecr-push`/`dev` from a PR | slice 1b |

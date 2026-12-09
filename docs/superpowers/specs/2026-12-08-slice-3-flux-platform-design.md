@@ -44,7 +44,7 @@ Slice 3 is a failure, even if every check is green, when:
 - **Live cluster:** the built-in `system` pool has the taint `CriticalAddonsOnly:NoSchedule` and allows only on-demand `c`/`m`/`r` instances. The `default` NodeClass exists. `nodepools.karpenter.sh/v1` and `targetgroupbindings.eks.amazonaws.com/v1` are installed.
 - **The deadlock this design avoids:** with `general-purpose` off, Flux's five pods (the operator plus source, kustomize, helm and notification controllers) fit no pool unless the custom NodePool exists first. So Terraform creates the NodePool before Flux; Flux can't create the pool it needs to run on. *(User picked this over running Flux on the `system` pool, which would cost an always-on on-demand node.)*
 - **The `default` NodeClass** is only provisioned while a built-in pool is enabled ([AWS docs](https://docs.aws.amazon.com/eks/latest/userguide/create-node-pool.html#_cluster_without_built_in_node_pools)). Keeping `system` on, unused, keeps it. An idle pool costs nothing.
-- **Auto Mode instances:** burstable `t4g`/`t3`/`t3a`/`t2` are supported. Auto Mode never launches 1-vCPU, nano, micro or small sizes. When a pool allows both, Spot is preferred over on-demand. Nodes expire after 14 days by default (`expireAfter: 336h`), which answers the "21 days" row in design.md's Verify-first table.
+- **Auto Mode instances:** burstable `t4g`/`t3`/`t3a`/`t2` are supported. Auto Mode never launches 1-vCPU, nano, micro or small sizes. When a pool allows both, Spot is preferred over on-demand. Nodes expire after 14 days by default (`expireAfter: 336h`), and Auto Mode caps a node's lifetime at 21 days; that answers the "21 days" row in design.md's Verify-first table (corrected 2026-12-09).
 - **Auto Mode's TargetGroupBinding** ([AWS docs](https://docs.aws.amazon.com/eks/latest/userguide/auto-configure-nlb.html)):
   - `apiVersion: eks.amazonaws.com/v1`, and `spec.targetType` is required.
   - The target group must carry the tag `eks:eks-cluster-name = <cluster>`, or the controller lacks IAM permission.
@@ -185,7 +185,7 @@ The results go into the PR description, without the account ID. Steps 6–7 are 
 - `docs/design.md`:
   - `platform` creates the NodePool too
   - the layout comment drops NodePool from `gitops/infrastructure`
-  - Verify-first: the TargetGroupBinding row gets the spike's answer, and the "21 days" row gets the docs' 14-day default
+  - Verify-first: the TargetGroupBinding row gets the spike's answer, and the "21 days" row gets the docs' answer (a 21-day cap, 14 days by default)
   - a short note on what slice 4 needs from the spike (the security-group rule, the tag, how deletion behaves)
 - `docs/adr/0005-…`: `platform` also creates the NodePool, because Flux needs a node before it can apply anything. One line in the Decision and one in Consequences.
 - `README.md`: a short note that `make plan/apply` now cover `platform`, and about `platform`'s `account.auto.tfvars`.

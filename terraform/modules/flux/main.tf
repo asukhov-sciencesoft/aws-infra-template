@@ -11,6 +11,11 @@ resource "kubernetes_namespace_v1" "flux_system" {
   metadata {
     name = "flux-system"
   }
+
+  # The FluxInstance applies this namespace too and adds its own labels and annotations.
+  lifecycle {
+    ignore_changes = [metadata[0].labels, metadata[0].annotations]
+  }
 }
 
 resource "kubernetes_secret_v1" "flux_system" {

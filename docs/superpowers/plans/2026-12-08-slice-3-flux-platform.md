@@ -273,7 +273,7 @@ Expected: four terraform commands, `infra` before `platform`, each with its data
     - the `envs/dev/platform/` list adds the NodePool
     - the layout comment for `gitops/infrastructure` drops "NodePool"
     - the Kubernetes-side NodePool bullet says it's created by `platform` (Terraform) before Flux, and why
-    - the Verify-first "21 days" row is answered: "No: 14 days by default (`expireAfter: 336h`), per the AWS docs, checked 2026-12-08"
+    - the Verify-first "21 days" row is answered: "Yes: a 21-day cap; 14 days by default (`expireAfter: 336h`)", per the AWS docs (corrected 2026-12-09)
   - **ADR-0005:** in the Decision, `platform` also creates the custom NodePool. A Consequences line: Flux runs on that pool, so the pool must exist before Flux, and Terraform owns it.
 - [ ] **Step 5: Lint and test**
 
@@ -317,6 +317,8 @@ mise exec -- terraform -chdir=terraform/envs/dev/<env> plan -out="$TF_DATA_DIR/s
 mise exec -- terraform -chdir=terraform/envs/dev/<env> apply "$TF_DATA_DIR/slice3.tfplan"
 ```
 
+The saved plan carries a 15-minute cluster token read at plan time. If more than about 5 minutes pass between `plan -out` and the approval, re-plan before applying.
+
 - [ ] **Step 2:** `infra`. Expected plan: the `node_pools` change and the TG tag in place, plus the new outputs. Nothing is replaced. If the cluster or target group would be replaced, stop and report. Approve, then apply.
 - [ ] **Step 3:** `kubectl get nodes` is empty; if `general-purpose` nodes exist, wait for them to drain. Then `platform` with `TF_VAR_flux_branch=slice-3-flux-platform` exported. Expected plan: the NodePool, namespace, Secret, ConfigMap and two releases. Approve, then apply.
 - [ ] **Step 4: Flux checks.** Each must hold on the first apply:
@@ -357,6 +359,7 @@ Spec steps 6–7.
 - [ ] **Step 1:** `git switch master && git pull`. Run `terraform destroy` in `terraform/envs/dev/platform` with `TF_DATA_DIR=$PWD/.tfdata/dev-platform`, after the user approves.
   - Expected: it finishes on its own.
   - Record what's left: `kubectl get ns`, `kubectl get crd | grep fluxcd`, leftover finalizers.
+  - Run the destroy right after the user approves: it uses the same 15-minute token.
   - The custom pool's node goes away (`kubectl get nodes`, and `aws ec2 describe-instances --include-managed-resources` shows it terminated).
 - [ ] **Step 2:** Plan and apply `platform` as in Task 6 (saved plan, approval), with `TF_VAR_flux_branch` unset. Expected: Task 6, Step 4's checks hold again.
 - [ ] **Step 3:** `kubectl -n flux-system get gitrepository flux-system -o jsonpath='{.spec.ref}'` shows `master` (or `refs/heads/master`) and the GitRepository is Ready.
