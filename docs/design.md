@@ -39,11 +39,11 @@ terraform/
   bootstrap/            run once per account, locally, by an admin
   envs/dev/
     infra/              AWS resources                              (state 1)
-    platform/           Flux Operator, FluxInstance, cluster-vars  (state 2)
+    platform/           NodePool, Flux Operator, FluxInstance, cluster-vars  (state 2)
 gitops/
   clusters/dev/         Flux entry point for the dev cluster
   infrastructure/
-    base/  dev/         ESO, VictoriaMetrics, VictoriaLogs, NodePool, network-policy config
+    base/  dev/         ESO, VictoriaMetrics, VictoriaLogs, network-policy config
   apps/
     base/  dev/         frontend, backend, database-role Job (plain Kustomize)
 services/
@@ -93,6 +93,7 @@ Adding `staging` later means copying `terraform/envs/dev/` and adding `gitops/cl
   - an AWS Budget that alerts the same topic
 
 **`envs/dev/platform/`** creates:
+- the custom `default` NodePool (before Flux; see the Kubernetes-side NodePool bullet)
 - the Flux Operator (Helm) and a `FluxInstance` pinned to a Flux minor version, syncing `gitops/clusters/dev` ([ADR-0007](adr/0007-flux-operator.md))
 - the `cluster-vars` ConfigMap that passes Terraform outputs to Flux ([ADR-0005](adr/0005-two-states-and-cluster-vars.md))
 
@@ -126,7 +127,7 @@ The frontend always runs 2 replicas, and every app has a PodDisruptionBudget. Th
   - the chart's default dashboards and alert rules, plus one app dashboard (request rate, errors, latency) kept as code
   - Flux failures alert through vmalert rules on Flux's metrics
 - **Alert routing:** Alertmanager publishes to the SNS topic. The always-firing Watchdog alert goes nowhere.
-- **NodePool:** amd64 and arm64, Spot and on-demand, with a CPU cap set by the tier. Our images are built for both architectures. Dev keeps nodes cheap: burstable `t` (for example `t3a.medium`, `t4g.medium`) alongside `c` and `m`, sizes `medium` and `large`, Spot preferred. Auto Mode won't launch anything with one vCPU or a nano/micro/small size, so 2 vCPU / 4 GiB is the floor. The built-in pools can't be edited, which is why this needs the custom pool. *(User's choice, 2026-12-08.)*
+- **NodePool:** amd64 and arm64, Spot and on-demand, with a CPU cap set by the tier. Our images are built for both architectures. Dev keeps nodes cheap: burstable `t` (for example `t3a.medium`, `t4g.medium`) alongside `c` and `m`, sizes `medium` and `large`, Spot preferred. Auto Mode won't launch anything with one vCPU or a nano/micro/small size, so 2 vCPU / 4 GiB is the floor. The built-in pools can't be edited, which is why this needs the custom pool. `platform` (Terraform) creates it before Flux, because with `general-purpose` off Flux's own pods need this pool to schedule. *(User's choice, 2026-12-08.)*
 - **Apps** (`app` namespace):
   - **Frontend:** nginx, 2 replicas. It forwards `/api` to the backend. A `TargetGroupBinding` attaches its pods to the NLB's target group.
   - **Backend:** Go, scaled by an HPA sized from the tier, with a PodDisruptionBudget. It logs in to Postgres with short-lived IAM tokens.
@@ -197,7 +198,7 @@ Every job installs the tools pinned with mise ([ADR-0018](adr/0018-mise-and-reno
 | Auto Mode's `TargetGroupBinding` accepts a target group created by Terraform | sandbox AWS account |
 | Auto Mode starts a node for a pending pod on the built-in pools | slice 2 |
 | Alertmanager can publish to SNS using Pod Identity credentials | sandbox AWS account |
-| Auto Mode replaces nodes at least every 21 days (figure from memory, not checked against current docs) | AWS docs |
+| Auto Mode replaces nodes at least every 21 days (figure from memory, not checked against current docs) | Yes: Auto Mode caps a node's lifetime at 21 days (`expireAfter` + `terminationGracePeriod`); the default `expireAfter` is 336h (14 days). Per the AWS docs, checked 2026-12-09 |
 | betterleaks v1.10.1 can scan staged changes; `jdx/mise-action` installs from `mise.lock` | Answered in slice 0: yes, both |
 | Renovate's `mise` manager refreshes `mise.lock` along with `mise.toml` | slice 7 |
 | GitHub OIDC trust rules refuse `ci-apply`/`ci-ecr-push`/`dev` from a PR | slice 1b |

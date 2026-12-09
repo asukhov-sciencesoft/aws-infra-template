@@ -41,6 +41,8 @@ module "this" {
       port              = 80
       target_type       = "ip"
       create_attachment = false # slice 4's TargetGroupBinding registers the pods
+      # Auto Mode's TargetGroupBinding is only granted IAM permission on target groups carrying this tag.
+      tags = { "eks:eks-cluster-name" = var.cluster_name }
       health_check = {
         protocol = "TCP"
       }
