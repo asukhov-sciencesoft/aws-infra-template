@@ -40,3 +40,5 @@ The brief asks for security best practices. A policy engine (Kyverno, Gatekeeper
 - **`monitoring` namespace:** the log collector reads pod logs through `hostPath`, which the `baseline` and `restricted` levels forbid, so this namespace runs at a looser Pod Security level ([ADR-0010](0010-victoriametrics-observability.md)).
 - **Charts must comply:** every chart deployed to `app` must set a `restricted`-compatible security context.
 - **Out of scope:** account-level services (CloudTrail, GuardDuty, Config, Security Hub) belong to the account baseline.
+
+Update 2026-12-22: one namespace per service (`frontend`, `backend`) replaces `app`, by the user's choice. The allow list now reads NLB → frontend, frontend → backend, DNS.

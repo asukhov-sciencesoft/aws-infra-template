@@ -120,7 +120,7 @@ The frontend always runs 2 replicas, and every app has a PodDisruptionBudget. Th
 
 ## Kubernetes side (Flux)
 
-- **Namespaces:** `app`, `monitoring`, `external-secrets`, `metrics-server`, `flux-system`. Each lives in the `base/` of the app that owns it ([ADR-0019](adr/0019-flux-repository-layout.md)): `monitoring` in `victoria-metrics`; `app` arrives with frontend and backend in slice 4.
+- **Namespaces:** `frontend`, `backend`, `monitoring`, `external-secrets`, `metrics-server`, `flux-system`. Each lives in the `base/` of the app that owns it ([ADR-0019](adr/0019-flux-repository-layout.md)): `monitoring` in `victoria-metrics`, `frontend` and `backend` in their own apps.
 - **Add-ons:**
   - External Secrets Operator, reading AWS Secrets Manager ([ADR-0009](adr/0009-secrets-and-database-auth.md))
   - `metrics-server`: Auto Mode ships no metrics API, and the HPA needs it
@@ -132,12 +132,12 @@ The frontend always runs 2 replicas, and every app has a PodDisruptionBudget. Th
   - Flux failures alert through vmalert rules on Flux's metrics
 - **Alert routing:** Alertmanager publishes to the SNS topic. The always-firing Watchdog alert goes nowhere.
 - **NodePool:** amd64 and arm64, Spot and on-demand, with a CPU cap set by the tier. Our images are built for both architectures. Dev keeps nodes cheap: burstable `t` (for example `t3a.medium`, `t4g.medium`) alongside `c` and `m`, sizes `medium` and `large`, Spot preferred. Auto Mode won't launch anything with one vCPU or a nano/micro/small size, so 2 vCPU / 4 GiB is the floor. The built-in pools can't be edited, which is why this needs the custom pool. `platform` (Terraform) creates it before Flux, because with `general-purpose` off Flux's own pods need this pool to schedule. *(User's choice, 2026-12-08.)*
-- **Apps** (`app` namespace):
+- **Apps** (the frontend and backend each have their own namespace):
   - **Frontend:** nginx, 2 replicas. It forwards `/api` to the backend. A `TargetGroupBinding` attaches its pods to the NLB's target group.
   - **Backend:** Go, scaled by an HPA sized from the tier, with a PodDisruptionBudget. It logs in to Postgres with short-lived IAM tokens.
   - **Database-role Job:** uses the master credentials once to create the least-privilege `app` role with the `rds_iam` grant. Its SQL is safe to re-run.
 - **Hardening** ([ADR-0013](adr/0013-pod-security-baseline.md)):
-  - Pod Security Admission at `restricted` on `app`
+  - Pod Security Admission at `restricted` on `frontend` and `backend`
   - deny-by-default NetworkPolicies with explicit allows
   - Pod Identity for all access to AWS
 - **Access:**
@@ -145,10 +145,11 @@ The frontend always runs 2 replicas, and every app has a PodDisruptionBudget. Th
   - the internal NLB, reachable only from inside the VPC
   - the VPN or Zscaler setup, TLS, DNS and the Grafana login come later
 - **Moving manifests between Flux Kustomizations:** when the old Kustomization is deleted, `prune: true` deletes what it applied, even if a new Kustomization already applies the same objects. Slice 3's layout change re-created the `monitoring` and `external-secrets` namespaces this way; the new Kustomizations recovered after one `retryInterval`. Before moving anything with data (PVCs, for example), first annotate the objects with `kustomize.toolkit.fluxcd.io/prune: disabled`, or set `prune: false` on the old Kustomization.
-- **Notes for slice 4** (from the slice 3 spike):
-  - The target group must carry the tag `eks:eks-cluster-name`; `infra` sets it.
-  - The binding doesn't open the security group. The spike added an ingress rule by hand, from the NLB's security group to the cluster primary security group on the pod port (8080). Slice 4 has to own that rule, probably in `infra`, since both groups live there. The AWS docs say Auto Mode doesn't support the binding's `spec.networking.ingress`.
+- **Load balancer and DNS facts:**
+  - The target group carries the tag `eks:eks-cluster-name`; `infra` sets it.
+  - The binding doesn't open the security group. Terraform owns the rule from the NLB's security group to the cluster primary security group on the pod port (8080). The AWS docs say Auto Mode doesn't support the binding's `spec.networking.ingress`.
   - Deleting the binding deregisters the pods, which drain for the target group's deregistration delay, and clears its finalizer `elbv2.eks.amazonaws.com/resources` at once. The target group itself stays.
+  - Auto Mode serves DNS on the node at `172.20.0.10`, with no pods to select, so NetworkPolicies allow DNS by port with no `to`.
 
 ## CI/CD (GitHub Actions)
 

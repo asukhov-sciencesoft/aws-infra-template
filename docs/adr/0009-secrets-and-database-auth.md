@@ -38,3 +38,5 @@ Accepted
 - The backend stores no database password, and password rotation can't break it.
 - AWS advises IAM database authentication for workloads opening fewer than about 200 new connections per second. Connection pooling keeps the template's tiers well below that.
 - Each Secrets Manager entry costs about $0.40 a month, including the empty ones.
+
+Update 2026-12-22: the Job runs in the `backend` namespace, not `app`.

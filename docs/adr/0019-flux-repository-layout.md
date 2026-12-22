@@ -42,3 +42,5 @@ These parts of marketplace aren't copied, because this repo decided otherwise:
 - Adding an environment means copying `clusters/dev/` and adding `<env>` overlays.
 - CI's image-tag commits go to `gitops/apps/<app>/overlays/dev/` ([ADR-0008](0008-protected-master-and-image-tag-commits.md)).
 - Each namespace's Pod Security labels live with its app ([ADR-0013](0013-pod-security-baseline.md)).
+
+Update 2026-12-22: one namespace per service (`frontend`, `backend`) replaces `app`, by the user's choice. The allow list now reads NLB → frontend, frontend → backend, DNS.
