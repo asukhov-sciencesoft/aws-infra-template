@@ -185,7 +185,7 @@ Every job installs the tools pinned with mise ([ADR-0018](adr/0018-mise-and-reno
 1. Run `bootstrap` once, with AWS admin credentials and a `gh` login.
 2. Create the GitHub App (used for tag bumps and Renovate), install it only on this repo, and store its ID and private key as Actions secrets.
 3. Click the SNS subscription confirmation email.
-4. After the first deploy, run the app build workflow once by hand so ECR has images. Until then Flux reports image-pull errors.
+4. After the first deploy, run `make images` and commit the new tags until slice 7's workflow exists, so ECR has images. Until then Flux reports image-pull errors.
 
 ## Parked for later
 

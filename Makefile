@@ -1,4 +1,4 @@
-.PHONY: lint test bootstrap plan apply
+.PHONY: lint test bootstrap plan apply images
 
 lint:
 	scripts/lint.sh
@@ -19,3 +19,6 @@ plan apply:
 	$(INFRA) $@
 	$(PLATFORM) init -input=false -reconfigure -backend-config=../../../bootstrap/backend.hcl
 	$(PLATFORM) $@
+
+images:
+	scripts/images.sh
