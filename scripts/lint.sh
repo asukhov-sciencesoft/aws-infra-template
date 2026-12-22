@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
-# Static checks for terraform/ and gitops/; stops at the first failure.
+# Static checks for terraform/, gitops/ and services/backend; stops at the first failure.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 terraform fmt -check -recursive terraform
+
+go -C services/backend vet ./...
+unformatted=$(gofmt -l services/backend)
+[ -z "$unformatted" ] || { echo "gofmt needed: $unformatted" >&2; exit 1; }
 
 # Own data dirs: a bootstrapped checkout's .terraform records the real S3 backend, which init -backend=false still reads.
 TFDATA=$(mktemp -d); trap 'rm -rf "$TFDATA"' EXIT

@@ -5,6 +5,7 @@ lint:
 
 test:
 	scripts/emulator-test.sh
+	go -C services/backend test ./...
 
 bootstrap:
 	scripts/bootstrap.sh

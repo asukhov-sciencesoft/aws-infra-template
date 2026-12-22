@@ -9,6 +9,7 @@ jq = "1.8.2"
 kubectl = "1.37.3"
 kustomize = "5.8.3"
 kubeconform = "0.8.0"
+go = "1.27.5"
 
 [settings]
 lockfile = true
