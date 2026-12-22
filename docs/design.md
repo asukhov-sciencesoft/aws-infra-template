@@ -143,6 +143,7 @@ The frontend always runs 2 replicas, and every app has a PodDisruptionBudget. Th
   - `kubectl port-forward` for the frontend and for Grafana, which uses the admin password its chart generates
   - the internal NLB, reachable only from inside the VPC
   - the VPN or Zscaler setup, TLS, DNS and the Grafana login come later
+- **Moving manifests between Flux Kustomizations:** when the old Kustomization is deleted, `prune: true` deletes what it applied, even if a new Kustomization already applies the same objects. Slice 3's layout change re-created the `monitoring` and `external-secrets` namespaces this way; the new Kustomizations recovered after one `retryInterval`. Before moving anything with data (PVCs, for example), first annotate the objects with `kustomize.toolkit.fluxcd.io/prune: disabled`, or set `prune: false` on the old Kustomization.
 - **Notes for slice 4** (from the slice 3 spike):
   - The target group must carry the tag `eks:eks-cluster-name`; `infra` sets it.
   - The binding doesn't open the security group. The spike added an ingress rule by hand, from the NLB's security group to the cluster primary security group on the pod port (8080). Slice 4 has to own that rule, probably in `infra`, since both groups live there. The AWS docs say Auto Mode doesn't support the binding's `spec.networking.ingress`.
