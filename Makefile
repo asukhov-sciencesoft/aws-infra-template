@@ -9,10 +9,12 @@ test:
 bootstrap:
 	scripts/bootstrap.sh
 
-INFRA = terraform -chdir=terraform/envs/dev/infra
+# TF_DATA_DIR is absolute (needed with -chdir) and outside terraform/, so trivy never scans the downloaded modules. Set per command, one per env: bootstrap.sh keeps its own data dir.
+INFRA = TF_DATA_DIR=$(CURDIR)/.tfdata/dev-infra terraform -chdir=terraform/envs/dev/infra
+PLATFORM = TF_DATA_DIR=$(CURDIR)/.tfdata/dev-platform terraform -chdir=terraform/envs/dev/platform
 
-# Absolute (needed with -chdir) and outside terraform/, so trivy never scans the downloaded modules. Scoped to these targets: bootstrap.sh keeps its own data dir.
-plan apply: export TF_DATA_DIR := $(CURDIR)/.tfdata/dev-infra
 plan apply:
 	$(INFRA) init -input=false -reconfigure -backend-config=../../../bootstrap/backend.hcl
 	$(INFRA) $@
+	$(PLATFORM) init -input=false -reconfigure -backend-config=../../../bootstrap/backend.hcl
+	$(PLATFORM) $@

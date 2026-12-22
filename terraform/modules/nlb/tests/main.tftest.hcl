@@ -20,9 +20,10 @@ run "apply" {
   command = apply
 
   variables {
-    vpc_id     = run.network.vpc_id
-    vpc_cidr   = run.network.vpc_cidr
-    subnet_ids = run.network.private_subnet_ids
+    vpc_id       = run.network.vpc_id
+    vpc_cidr     = run.network.vpc_cidr
+    subnet_ids   = run.network.private_subnet_ids
+    cluster_name = "tpl-dev"
   }
 }
 
@@ -81,5 +82,10 @@ run "readback" {
   assert {
     condition     = output.tg_health_check_protocol == "TCP"
     error_message = "Health check must be TCP."
+  }
+
+  assert {
+    condition     = output.tg_tags["eks:eks-cluster-name"] == "tpl-dev"
+    error_message = "Target group must carry the eks:eks-cluster-name tag for Auto Mode's TargetGroupBinding."
   }
 }

@@ -14,6 +14,13 @@ provider "aws" {
 
 locals {
   name = "${var.project}-dev"
+
+  # Slices 4 and 6 add RDS, Valkey and HPA fields per tier.
+  tiers = {
+    S = { nodepool_cpu_limit = 16 }
+    M = { nodepool_cpu_limit = 32 }
+    L = { nodepool_cpu_limit = 64 }
+  }
 }
 
 module "vpc" {
@@ -35,10 +42,11 @@ module "eks" {
 module "nlb" {
   source = "../../../modules/nlb"
 
-  name       = local.name
-  vpc_id     = module.vpc.vpc_id
-  vpc_cidr   = module.vpc.vpc_cidr
-  subnet_ids = module.vpc.private_subnet_ids
+  name         = local.name
+  vpc_id       = module.vpc.vpc_id
+  vpc_cidr     = module.vpc.vpc_cidr
+  subnet_ids   = module.vpc.private_subnet_ids
+  cluster_name = module.eks.cluster_name
 }
 
 module "ecr" {

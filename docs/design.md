@@ -39,13 +39,16 @@ terraform/
   bootstrap/            run once per account, locally, by an admin
   envs/dev/
     infra/              AWS resources                              (state 1)
-    platform/           Flux Operator, FluxInstance, cluster-vars  (state 2)
-gitops/
-  clusters/dev/         Flux entry point for the dev cluster
+    platform/           NodePool, Flux Operator, FluxInstance, cluster-vars  (state 2)
+gitops/                 three layers, as in the marketplace repo (ADR-0019)
+  clusters/dev/         entry point: system-apps (later system-configs, user apps)
   infrastructure/
-    base/  dev/         ESO, VictoriaMetrics, VictoriaLogs, NodePool, network-policy config
-  apps/
-    base/  dev/         frontend, backend, database-role Job (plain Kustomize)
+    system-apps/        one Flux Kustomization per app, with dependsOn ordering
+  apps/<app>/
+    base/               namespace, HelmRepository + HelmRelease or plain manifests
+    overlays/dev/       ../../base plus patch-*.yaml
+                        apps: external-secrets, victoria-metrics, victoria-logs,
+                        frontend, backend, database-role Job
 services/
   frontend/  backend/   sample app source + Dockerfiles
 scripts/                emulator-test.sh, bootstrap.sh, destroy.sh
@@ -55,7 +58,7 @@ Makefile                bootstrap, plan, apply, test, destroy
 README.md               quick start, teardown, adding an environment, architecture diagram
 ```
 
-Adding `staging` later means copying `terraform/envs/dev/` and adding `gitops/clusters/staging/` plus `staging` overlays.
+Adding `staging` later means copying `terraform/envs/dev/` and adding `gitops/clusters/staging/` plus `apps/<app>/overlays/staging/`.
 
 ## AWS resources (Terraform)
 
@@ -93,6 +96,7 @@ Adding `staging` later means copying `terraform/envs/dev/` and adding `gitops/cl
   - an AWS Budget that alerts the same topic
 
 **`envs/dev/platform/`** creates:
+- the custom `default` NodePool (before Flux; see the Kubernetes-side NodePool bullet)
 - the Flux Operator (Helm) and a `FluxInstance` pinned to a Flux minor version, syncing `gitops/clusters/dev` ([ADR-0007](adr/0007-flux-operator.md))
 - the `cluster-vars` ConfigMap that passes Terraform outputs to Flux ([ADR-0005](adr/0005-two-states-and-cluster-vars.md))
 
@@ -116,7 +120,7 @@ The frontend always runs 2 replicas, and every app has a PodDisruptionBudget. Th
 
 ## Kubernetes side (Flux)
 
-- **Namespaces:** `app`, `monitoring`, `external-secrets`, `flux-system`.
+- **Namespaces:** `app`, `monitoring`, `external-secrets`, `flux-system`. Each lives in the `base/` of the app that owns it ([ADR-0019](adr/0019-flux-repository-layout.md)): `monitoring` in `victoria-metrics`; `app` arrives with frontend and backend in slice 4.
 - **Add-ons:**
   - External Secrets Operator, reading AWS Secrets Manager ([ADR-0009](adr/0009-secrets-and-database-auth.md))
   - `victoria-metrics-k8s-stack`: single-node VictoriaMetrics, vmagent, vmalert, Alertmanager and Grafana
@@ -126,7 +130,7 @@ The frontend always runs 2 replicas, and every app has a PodDisruptionBudget. Th
   - the chart's default dashboards and alert rules, plus one app dashboard (request rate, errors, latency) kept as code
   - Flux failures alert through vmalert rules on Flux's metrics
 - **Alert routing:** Alertmanager publishes to the SNS topic. The always-firing Watchdog alert goes nowhere.
-- **NodePool:** amd64 and arm64, Spot and on-demand, with a CPU cap set by the tier. Our images are built for both architectures. Dev keeps nodes cheap: burstable `t` (for example `t3a.medium`, `t4g.medium`) alongside `c` and `m`, sizes `medium` and `large`, Spot preferred. Auto Mode won't launch anything with one vCPU or a nano/micro/small size, so 2 vCPU / 4 GiB is the floor. The built-in pools can't be edited, which is why this needs the custom pool. *(User's choice, 2026-12-08.)*
+- **NodePool:** amd64 and arm64, Spot and on-demand, with a CPU cap set by the tier. Our images are built for both architectures. Dev keeps nodes cheap: burstable `t` (for example `t3a.medium`, `t4g.medium`) alongside `c` and `m`, sizes `medium` and `large`, Spot preferred. Auto Mode won't launch anything with one vCPU or a nano/micro/small size, so 2 vCPU / 4 GiB is the floor. The built-in pools can't be edited, which is why this needs the custom pool. `platform` (Terraform) creates it before Flux, because with `general-purpose` off Flux's own pods need this pool to schedule. *(User's choice, 2026-12-08.)*
 - **Apps** (`app` namespace):
   - **Frontend:** nginx, 2 replicas. It forwards `/api` to the backend. A `TargetGroupBinding` attaches its pods to the NLB's target group.
   - **Backend:** Go, scaled by an HPA sized from the tier, with a PodDisruptionBudget. It logs in to Postgres with short-lived IAM tokens.
@@ -139,6 +143,11 @@ The frontend always runs 2 replicas, and every app has a PodDisruptionBudget. Th
   - `kubectl port-forward` for the frontend and for Grafana, which uses the admin password its chart generates
   - the internal NLB, reachable only from inside the VPC
   - the VPN or Zscaler setup, TLS, DNS and the Grafana login come later
+- **Moving manifests between Flux Kustomizations:** when the old Kustomization is deleted, `prune: true` deletes what it applied, even if a new Kustomization already applies the same objects. Slice 3's layout change re-created the `monitoring` and `external-secrets` namespaces this way; the new Kustomizations recovered after one `retryInterval`. Before moving anything with data (PVCs, for example), first annotate the objects with `kustomize.toolkit.fluxcd.io/prune: disabled`, or set `prune: false` on the old Kustomization.
+- **Notes for slice 4** (from the slice 3 spike):
+  - The target group must carry the tag `eks:eks-cluster-name`; `infra` sets it.
+  - The binding doesn't open the security group. The spike added an ingress rule by hand, from the NLB's security group to the cluster primary security group on the pod port (8080). Slice 4 has to own that rule, probably in `infra`, since both groups live there. The AWS docs say Auto Mode doesn't support the binding's `spec.networking.ingress`.
+  - Deleting the binding deregisters the pods, which drain for the target group's deregistration delay, and clears its finalizer `elbv2.eks.amazonaws.com/resources` at once. The target group itself stays.
 
 ## CI/CD (GitHub Actions)
 
@@ -156,7 +165,7 @@ Every job installs the tools pinned with mise ([ADR-0018](adr/0018-mise-and-reno
 **On `master`:**
 - `terraform apply` with `ci-apply`, in the `dev` GitHub environment
 - images built and pushed to ECR with `ci-ecr-push`, tagged with the git SHA
-- the new tag committed into `gitops/apps/dev/` using a GitHub App token ([ADR-0008](adr/0008-protected-master-and-image-tag-commits.md))
+- the new tag committed into `gitops/apps/<app>/overlays/dev/` using a GitHub App token ([ADR-0008](adr/0008-protected-master-and-image-tag-commits.md))
 - betterleaks scans the pushed commits
 
 **Weekly:**
@@ -194,10 +203,10 @@ Every job installs the tools pinned with mise ([ADR-0018](adr/0018-mise-and-reno
 |---|---|
 | The Terraform AWS provider honours `AWS_ENDPOINT_URL` for every service we use when pointed at the emulator | Answered in slice 0: yes, except `aws_s3_bucket` — the provider reads bucket tags through S3 Control, which the emulator can't serve ([ADR-0015](adr/0015-aws-emulator-tests.md)) |
 | Auto Mode nodes let `vlagent` read pod logs from the node's disk | sandbox AWS account |
-| Auto Mode's `TargetGroupBinding` accepts a target group created by Terraform | sandbox AWS account |
+| Auto Mode's `TargetGroupBinding` accepts a target group created by Terraform | Yes (slice 3 spike, 2026-12-22): it registered two pod IPs, healthy within 20s, and the NLB answered `200` from inside the VPC. Deleting the binding only deregistered the pods; the Terraform-owned target group stayed, and `infra` planned no changes afterwards |
 | Auto Mode starts a node for a pending pod on the built-in pools | slice 2 |
 | Alertmanager can publish to SNS using Pod Identity credentials | sandbox AWS account |
-| Auto Mode replaces nodes at least every 21 days (figure from memory, not checked against current docs) | AWS docs |
+| Auto Mode replaces nodes at least every 21 days (figure from memory, not checked against current docs) | Yes: Auto Mode caps a node's lifetime at 21 days (`expireAfter` + `terminationGracePeriod`); the default `expireAfter` is 336h (14 days). Per the AWS docs, checked 2026-12-09 |
 | betterleaks v1.10.1 can scan staged changes; `jdx/mise-action` installs from `mise.lock` | Answered in slice 0: yes, both |
 | Renovate's `mise` manager refreshes `mise.lock` along with `mise.toml` | slice 7 |
 | GitHub OIDC trust rules refuse `ci-apply`/`ci-ecr-push`/`dev` from a PR | slice 1b |
@@ -224,3 +233,4 @@ Every job installs the tools pinned with mise ([ADR-0018](adr/0018-mise-and-reno
 | [0016](adr/0016-flox-and-renovate.md) | ~~Pin tools with Flox~~ (superseded by 0018) |
 | [0017](adr/0017-betterleaks-secret-scanning.md) | Scan for secrets with betterleaks |
 | [0018](adr/0018-mise-and-renovate.md) | Pin tools with mise; update dependencies with self-hosted Renovate |
+| [0019](adr/0019-flux-repository-layout.md) | Lay out `gitops/` in three layers, like the marketplace repo |

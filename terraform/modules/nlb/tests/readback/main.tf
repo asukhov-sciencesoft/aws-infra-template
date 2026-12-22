@@ -65,3 +65,8 @@ output "tg_health_check_protocol" {
   description = "Target group health check protocol."
   value       = data.aws_lb_target_group.this.health_check[0].protocol
 }
+
+output "tg_tags" {
+  description = "Target group tags."
+  value       = data.aws_lb_target_group.this.tags
+}

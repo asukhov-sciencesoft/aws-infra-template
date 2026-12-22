@@ -23,3 +23,8 @@ variable "deletion_protection" {
   type        = bool
   default     = false
 }
+
+variable "cluster_name" {
+  description = "EKS cluster name; tagged on the target group so Auto Mode may register targets in it."
+  type        = string
+}

@@ -52,3 +52,13 @@ output "ecr_repository_urls" {
   description = "ECR repository URL per service."
   value       = { for k, m in module.ecr : k => m.repository_url }
 }
+
+output "tier" {
+  description = "Capacity limits of the chosen size tier."
+  value       = local.tiers[var.size_tier]
+}
+
+output "cluster_certificate_authority_data" {
+  description = "Base64-encoded EKS cluster CA certificate."
+  value       = module.eks.cluster_certificate_authority_data
+}

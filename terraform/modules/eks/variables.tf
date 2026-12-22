@@ -35,3 +35,9 @@ variable "admin_principal_arns" {
     error_message = "admin_principal_arns must be a non-empty list of IAM user or role ARNs (arn:aws:iam::<12-digit account>:user/... or :role/...)."
   }
 }
+
+variable "node_pools" {
+  description = "Built-in Auto Mode pools; keep `system` on, since the `default` NodeClass the custom pool uses exists only while a built-in pool is enabled."
+  type        = list(string)
+  default     = ["system"]
+}

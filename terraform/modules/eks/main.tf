@@ -12,7 +12,7 @@ module "this" {
 
   compute_config = {
     enabled    = true
-    node_pools = ["general-purpose", "system"]
+    node_pools = var.node_pools
   }
   upgrade_policy = {
     support_type = "STANDARD"

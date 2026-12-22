@@ -11,6 +11,7 @@ variables {
   alert_email          = "alerts@example.com"
   github_owner         = "acme"
   github_repo          = "app"
+  size_tier            = "S"
 }
 
 run "apply" {
@@ -94,6 +95,16 @@ run "apply" {
     condition     = output.alerts_topic_arn != ""
     error_message = "alerts_topic_arn must be set"
   }
+
+  assert {
+    condition     = output.tier.nodepool_cpu_limit == 16
+    error_message = "tier S must cap the node pool at 16 vCPU"
+  }
+
+  assert {
+    condition     = output.cluster_certificate_authority_data != ""
+    error_message = "cluster_certificate_authority_data must be set"
+  }
 }
 
 run "rejects_bad_account_id" {
@@ -114,4 +125,14 @@ run "rejects_bad_email" {
   }
 
   expect_failures = [var.alert_email]
+}
+
+run "rejects_bad_size_tier" {
+  command = plan
+
+  variables {
+    size_tier = "XL"
+  }
+
+  expect_failures = [var.size_tier]
 }

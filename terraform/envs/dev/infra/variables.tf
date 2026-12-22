@@ -49,3 +49,13 @@ variable "endpoint_public_access_cidrs" {
   type        = list(string)
   default     = ["0.0.0.0/0"]
 }
+
+variable "size_tier" {
+  description = "Size tier of the environment (S, M or L); sets the capacity caps in the tier output."
+  type        = string
+
+  validation {
+    condition     = contains(["S", "M", "L"], var.size_tier)
+    error_message = "size_tier must be S, M or L."
+  }
+}

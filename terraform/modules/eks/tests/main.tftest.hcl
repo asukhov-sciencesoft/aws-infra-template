@@ -62,8 +62,8 @@ run "readback" {
   }
 
   assert {
-    condition     = toset(output.node_pools) == toset(["general-purpose", "system"])
-    error_message = "Auto Mode must use the general-purpose and system node pools."
+    condition     = toset(output.node_pools) == toset(["system"])
+    error_message = "Auto Mode must keep only the built-in system pool (general-purpose off, spec slice 3)."
   }
 
   assert {
