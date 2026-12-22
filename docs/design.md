@@ -150,6 +150,9 @@ The frontend always runs 2 replicas, and every app has a PodDisruptionBudget. Th
   - The binding doesn't open the security group. Terraform owns the rule from the NLB's security group to the cluster primary security group on the pod port (8080). The AWS docs say Auto Mode doesn't support the binding's `spec.networking.ingress`.
   - Deleting the binding deregisters the pods, which drain for the target group's deregistration delay, and clears its finalizer `elbv2.eks.amazonaws.com/resources` at once. The target group itself stays.
   - Auto Mode serves DNS on the node at `172.20.0.10`, with no pods to select, so NetworkPolicies allow DNS by port with no `to`.
+  - 2026-12-23, sandbox run: network policies from the `amazon-vpc-cni` ConfigMap were enforced on a node that existed before the ConfigMap, so no node replacement is needed. The AWS page is silent on this.
+  - 2026-12-23, sandbox run: Auto Mode injects the `target-health.eks.amazonaws.com/<binding name>` readiness gate for a custom TargetGroupBinding when the namespace carries `eks.amazonaws.com/pod-readiness-gate-inject: enabled`, already on the first deploy. With the 10 s / 2-pass health check a new frontend pod went Ready about 40 s after creation, and a rollout through the NLB had no failed requests.
+  - 2026-12-23, sandbox run: the port-only DNS rule works on Auto Mode. Names resolve from deny-by-default pods, and other egress is blocked.
 
 ## CI/CD (GitHub Actions)
 
