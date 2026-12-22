@@ -5,4 +5,4 @@ resources:
 images:
   - name: backend
     newName: ${ecr_backend_url}
-    newTag: unset
+    newTag: "626c322117ac"
