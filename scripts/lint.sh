@@ -31,5 +31,7 @@ SUBST=()
 while IFS='=' read -r k v; do SUBST+=(-e "s|\${$k}|$v|g"); done < scripts/lint-cluster-vars.env
 for dir in $KDIRS; do
   echo "Validating $dir"
-  kustomize build "$dir" | sed "${SUBST[@]}" | kubeconform -strict -summary -schema-location default -schema-location "$CATALOG"
+  rendered=$(kustomize build "$dir" | sed "${SUBST[@]}")
+  ! grep -qF '${' <<<"$rendered" || { echo "lint: unsubstituted \${...} in $dir; add the key to scripts/lint-cluster-vars.env" >&2; exit 1; }
+  kubeconform -strict -summary -schema-location default -schema-location "$CATALOG" <<<"$rendered"
 done

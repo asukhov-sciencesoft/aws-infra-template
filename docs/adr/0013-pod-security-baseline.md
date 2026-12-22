@@ -41,4 +41,4 @@ The brief asks for security best practices. A policy engine (Kyverno, Gatekeeper
 - **Charts must comply:** every chart deployed to `app` must set a `restricted`-compatible security context.
 - **Out of scope:** account-level services (CloudTrail, GuardDuty, Config, Security Hub) belong to the account baseline.
 
-Update 2026-12-22: one namespace per service (`frontend`, `backend`) replaces `app`, by the user's choice. The allow list now reads NLB → frontend, frontend → backend, DNS.
+Update 2026-12-22: one namespace per service (`frontend`, `backend`) replaces `app`, by the user's choice. The allow list for slice 4 is NLB → frontend, frontend → backend, DNS; slice 4b adds backend → Postgres and the Pod Identity agent, slice 6 adds Valkey and S3.

@@ -66,6 +66,21 @@ output "tg_health_check_protocol" {
   value       = data.aws_lb_target_group.this.health_check[0].protocol
 }
 
+output "tg_health_check_interval" {
+  description = "Target group health check interval."
+  value       = data.aws_lb_target_group.this.health_check[0].interval
+}
+
+output "tg_health_check_healthy_threshold" {
+  description = "Target group health check healthy threshold."
+  value       = data.aws_lb_target_group.this.health_check[0].healthy_threshold
+}
+
+output "tg_deregistration_delay" {
+  description = "Target group deregistration delay in seconds."
+  value       = data.aws_lb_target_group.this.deregistration_delay
+}
+
 output "tg_tags" {
   description = "Target group tags."
   value       = data.aws_lb_target_group.this.tags

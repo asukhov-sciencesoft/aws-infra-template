@@ -85,6 +85,16 @@ run "readback" {
   }
 
   assert {
+    condition     = output.tg_health_check_interval == 10 && output.tg_health_check_healthy_threshold == 2
+    error_message = "Health check must run every 10s with a healthy threshold of 2."
+  }
+
+  assert {
+    condition     = tonumber(output.tg_deregistration_delay) == 30
+    error_message = "Deregistration delay must be 30s."
+  }
+
+  assert {
     condition     = output.tg_tags["eks:eks-cluster-name"] == "tpl-dev"
     error_message = "Target group must carry the eks:eks-cluster-name tag for Auto Mode's TargetGroupBinding."
   }

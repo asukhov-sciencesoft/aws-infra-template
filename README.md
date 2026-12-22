@@ -48,4 +48,6 @@ mise exec -- make apply
 
 Terraform's working directories are `.tfdata/dev-infra` and `.tfdata/dev-platform` (kept outside `terraform/` so `make lint` doesn't scan downloaded modules). If you run terraform by hand in `terraform/envs/dev/infra` or `platform`, e.g. `terraform destroy`, first `export TF_DATA_DIR="$PWD/.tfdata/dev-infra"` (or `dev-platform`) from the repo root.
 
+After the first `make apply`, run `mise exec -- make images` (needs Docker with buildx) and commit the new tags, until slice 7's CI workflow exists; otherwise Flux reports image-pull errors.
+
 awscli is not managed by mise, because its mise build doesn't run on NixOS. Use your system `aws` (v2).

@@ -11,18 +11,20 @@ terraform -chdir=terraform/envs/dev/infra init -input=false -reconfigure -backen
 URLS=$(terraform -chdir=terraform/envs/dev/infra output -json ecr_repository_urls)
 
 registry=$(jq -r '.backend | split("/")[0]' <<<"$URLS")
-aws ecr get-login-password | docker login --username AWS --password-stdin "$registry"
+region=$(cut -d. -f4 <<<"$registry")
+aws ecr get-login-password --region "$region" | docker login --username AWS --password-stdin "$registry"
 
 # Own builder: multi-platform needs docker-container, and the default builder stays untouched.
 docker buildx inspect aws-infra-template >/dev/null 2>&1 || docker buildx create --name aws-infra-template --driver docker-container >/dev/null
 
 for svc in backend frontend; do
   url=$(jq -r --arg s "$svc" '.[$s]' <<<"$URLS")
-  if aws ecr describe-images --repository-name "${url#*/}" --image-ids imageTag="$TAG" >/dev/null 2>&1; then
+  if aws ecr describe-images --region "$region" --repository-name "${url#*/}" --image-ids imageTag="$TAG" >/dev/null 2>&1; then
     echo "skip $svc: $TAG exists"
   else
     docker buildx build --builder aws-infra-template --platform linux/amd64,linux/arm64 --push -t "$url:$TAG" "services/$svc"
   fi
-  sed -i "s|^\( *newTag:\).*|\1 \"$TAG\"|" "gitops/apps/$svc/overlays/dev/kustomization.yaml"
+  f=gitops/apps/$svc/overlays/dev/kustomization.yaml
+  sed -i.bak "s|^\( *newTag:\).*|\1 \"$TAG\"|" "$f" && rm "$f.bak"
 done
 echo "review and commit the new tags"
