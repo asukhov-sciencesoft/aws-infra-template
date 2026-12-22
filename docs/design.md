@@ -120,9 +120,10 @@ The frontend always runs 2 replicas, and every app has a PodDisruptionBudget. Th
 
 ## Kubernetes side (Flux)
 
-- **Namespaces:** `app`, `monitoring`, `external-secrets`, `flux-system`. Each lives in the `base/` of the app that owns it ([ADR-0019](adr/0019-flux-repository-layout.md)): `monitoring` in `victoria-metrics`; `app` arrives with frontend and backend in slice 4.
+- **Namespaces:** `app`, `monitoring`, `external-secrets`, `metrics-server`, `flux-system`. Each lives in the `base/` of the app that owns it ([ADR-0019](adr/0019-flux-repository-layout.md)): `monitoring` in `victoria-metrics`; `app` arrives with frontend and backend in slice 4.
 - **Add-ons:**
   - External Secrets Operator, reading AWS Secrets Manager ([ADR-0009](adr/0009-secrets-and-database-auth.md))
+  - `metrics-server`: Auto Mode ships no metrics API, and the HPA needs it
   - `victoria-metrics-k8s-stack`: single-node VictoriaMetrics, vmagent, vmalert, Alertmanager and Grafana
   - `victoria-logs-single` and `victoria-logs-collector`, storing on gp3 volumes ([ADR-0010](adr/0010-victoriametrics-observability.md))
 - **Retention and dashboards:**

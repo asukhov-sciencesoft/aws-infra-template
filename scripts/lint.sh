@@ -22,7 +22,10 @@ trivy config --exit-code 1 --severity HIGH,CRITICAL terraform
 CATALOG='https://raw.githubusercontent.com/datreeio/CRDs-catalog/b47880ea17febcd167ee477066b2dee882a5c37a/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
 KDIRS=$(find gitops -name kustomization.yaml -exec dirname {} \; 2>/dev/null | sort || true)
 [ -n "$KDIRS" ] || { echo "lint: no kustomizations under gitops/" >&2; exit 1; }
+# Same substitution Flux does from cluster-vars, with fake values so typed fields validate.
+SUBST=()
+while IFS='=' read -r k v; do SUBST+=(-e "s|\${$k}|$v|g"); done < scripts/lint-cluster-vars.env
 for dir in $KDIRS; do
   echo "Validating $dir"
-  kustomize build "$dir" | kubeconform -strict -summary -schema-location default -schema-location "$CATALOG"
+  kustomize build "$dir" | sed "${SUBST[@]}" | kubeconform -strict -summary -schema-location default -schema-location "$CATALOG"
 done
