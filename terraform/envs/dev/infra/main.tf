@@ -15,11 +15,11 @@ provider "aws" {
 locals {
   name = "${var.project}-dev"
 
-  # Slices 4 and 6 add RDS, Valkey and HPA fields per tier.
+  # Slice 6 adds RDS and Valkey fields per tier.
   tiers = {
-    S = { nodepool_cpu_limit = 16 }
-    M = { nodepool_cpu_limit = 32 }
-    L = { nodepool_cpu_limit = 64 }
+    S = { nodepool_cpu_limit = 16, backend_hpa_min = 2, backend_hpa_max = 4 }
+    M = { nodepool_cpu_limit = 32, backend_hpa_min = 2, backend_hpa_max = 8 }
+    L = { nodepool_cpu_limit = 64, backend_hpa_min = 3, backend_hpa_max = 16 }
   }
 }
 
@@ -67,4 +67,14 @@ resource "aws_sns_topic_subscription" "email" {
   topic_arn = aws_sns_topic.alerts.arn
   protocol  = "email"
   endpoint  = var.alert_email
+}
+
+# Auto Mode's TargetGroupBinding doesn't open security groups.
+resource "aws_vpc_security_group_ingress_rule" "nlb_to_pods" {
+  security_group_id            = module.eks.cluster_primary_security_group_id
+  referenced_security_group_id = module.nlb.security_group_id
+  ip_protocol                  = "tcp"
+  from_port                    = 8080
+  to_port                      = 8080
+  description                  = "NLB to frontend pods (TargetGroupBinding)"
 }
