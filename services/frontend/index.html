@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>aws-infra-template</title>
+</head>
+<body>
+<main>
+  <h1>aws-infra-template</h1>
+  <ul id="services" hidden>
+    <li>Postgres: <span id="postgres"></span></li>
+    <li>Valkey: <span id="valkey"></span></li>
+    <li>S3: <span id="s3"></span></li>
+  </ul>
+  <p id="error" hidden>Backend unreachable</p>
+</main>
+<script>
+(async () => {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 5000);
+  try {
+    const res = await fetch("/api/status", { signal: ctl.signal });
+    if (!res.ok) throw new Error("status " + res.status);
+    const data = await res.json();
+    for (const k of ["postgres", "valkey", "s3"]) {
+      document.getElementById(k).textContent = data[k];
+    }
+    document.getElementById("services").hidden = false;
+  } catch (e) {
+    document.getElementById("error").hidden = false;
+  } finally {
+    clearTimeout(timer);
+  }
+})();
+</script>
+</body>
+</html>
