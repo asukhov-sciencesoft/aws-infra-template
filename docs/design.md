@@ -40,12 +40,15 @@ terraform/
   envs/dev/
     infra/              AWS resources                              (state 1)
     platform/           NodePool, Flux Operator, FluxInstance, cluster-vars  (state 2)
-gitops/
-  clusters/dev/         Flux entry point for the dev cluster
+gitops/                 three layers, as in the marketplace repo (ADR-0019)
+  clusters/dev/         entry point: system-apps (later system-configs, user apps)
   infrastructure/
-    base/  dev/         ESO, VictoriaMetrics, VictoriaLogs, network-policy config
-  apps/
-    base/  dev/         frontend, backend, database-role Job (plain Kustomize)
+    system-apps/        one Flux Kustomization per app, with dependsOn ordering
+  apps/<app>/
+    base/               namespace, HelmRepository + HelmRelease or plain manifests
+    overlays/dev/       ../../base plus patch-*.yaml
+                        apps: external-secrets, victoria-metrics, victoria-logs,
+                        frontend, backend, database-role Job
 services/
   frontend/  backend/   sample app source + Dockerfiles
 scripts/                emulator-test.sh, bootstrap.sh, destroy.sh
@@ -55,7 +58,7 @@ Makefile                bootstrap, plan, apply, test, destroy
 README.md               quick start, teardown, adding an environment, architecture diagram
 ```
 
-Adding `staging` later means copying `terraform/envs/dev/` and adding `gitops/clusters/staging/` plus `staging` overlays.
+Adding `staging` later means copying `terraform/envs/dev/` and adding `gitops/clusters/staging/` plus `apps/<app>/overlays/staging/`.
 
 ## AWS resources (Terraform)
 
@@ -117,7 +120,7 @@ The frontend always runs 2 replicas, and every app has a PodDisruptionBudget. Th
 
 ## Kubernetes side (Flux)
 
-- **Namespaces:** `app`, `monitoring`, `external-secrets`, `flux-system`.
+- **Namespaces:** `app`, `monitoring`, `external-secrets`, `flux-system`. Each lives in the `base/` of the app that owns it ([ADR-0019](adr/0019-flux-repository-layout.md)): `monitoring` in `victoria-metrics`; `app` arrives with frontend and backend in slice 4.
 - **Add-ons:**
   - External Secrets Operator, reading AWS Secrets Manager ([ADR-0009](adr/0009-secrets-and-database-auth.md))
   - `victoria-metrics-k8s-stack`: single-node VictoriaMetrics, vmagent, vmalert, Alertmanager and Grafana
@@ -142,7 +145,7 @@ The frontend always runs 2 replicas, and every app has a PodDisruptionBudget. Th
   - the VPN or Zscaler setup, TLS, DNS and the Grafana login come later
 - **Notes for slice 4** (from the slice 3 spike):
   - The target group must carry the tag `eks:eks-cluster-name`; `infra` sets it.
-  - The binding doesn't open the security group. The spike added an ingress rule by hand, from the NLB's security group to the cluster primary security group on the pod port (8080). Slice 4 has to own that rule, probably in `infra`, since both groups live there. The binding's `spec.networking` field wasn't tried.
+  - The binding doesn't open the security group. The spike added an ingress rule by hand, from the NLB's security group to the cluster primary security group on the pod port (8080). Slice 4 has to own that rule, probably in `infra`, since both groups live there. The AWS docs say Auto Mode doesn't support the binding's `spec.networking.ingress`.
   - Deleting the binding deregisters the pods, which drain for the target group's deregistration delay, and clears its finalizer `elbv2.eks.amazonaws.com/resources` at once. The target group itself stays.
 
 ## CI/CD (GitHub Actions)
@@ -161,7 +164,7 @@ Every job installs the tools pinned with mise ([ADR-0018](adr/0018-mise-and-reno
 **On `master`:**
 - `terraform apply` with `ci-apply`, in the `dev` GitHub environment
 - images built and pushed to ECR with `ci-ecr-push`, tagged with the git SHA
-- the new tag committed into `gitops/apps/dev/` using a GitHub App token ([ADR-0008](adr/0008-protected-master-and-image-tag-commits.md))
+- the new tag committed into `gitops/apps/<app>/overlays/dev/` using a GitHub App token ([ADR-0008](adr/0008-protected-master-and-image-tag-commits.md))
 - betterleaks scans the pushed commits
 
 **Weekly:**
@@ -229,3 +232,4 @@ Every job installs the tools pinned with mise ([ADR-0018](adr/0018-mise-and-reno
 | [0016](adr/0016-flox-and-renovate.md) | ~~Pin tools with Flox~~ (superseded by 0018) |
 | [0017](adr/0017-betterleaks-secret-scanning.md) | Scan for secrets with betterleaks |
 | [0018](adr/0018-mise-and-renovate.md) | Pin tools with mise; update dependencies with self-hosted Renovate |
+| [0019](adr/0019-flux-repository-layout.md) | Lay out `gitops/` in three layers, like the marketplace repo |

@@ -352,6 +352,42 @@ The saved plan carries a 15-minute cluster token read at plan time. If more than
   - Write the results into the PR description, with no account ID.
 - [ ] **Step 7:** A second `make plan` (with `TF_VAR_flux_branch=slice-3-flux-platform`) shows no changes in either state.
 
+### Task 6b: Marketplace layout for `gitops/` (added 2026-12-22, before the merge)
+
+Spec: "Change: marketplace layout (2026-12-22)" and the rewritten `gitops/` section. The cluster from Task 6 is still up, with Flux following the slice branch.
+
+**Files:**
+- Delete: `gitops/clusters/dev/infrastructure.yaml`, `gitops/infrastructure/base/`, `gitops/infrastructure/dev/`
+- Create: `gitops/clusters/dev/system-apps.yaml`; Modify: `gitops/clusters/dev/kustomization.yaml` (lists `system-apps.yaml` only)
+- Create: `gitops/infrastructure/system-apps/{kustomization,external-secrets,victoria-metrics}.yaml`
+- Create, for each `<app>` in `external-secrets`, `victoria-metrics`: `gitops/apps/<app>/base/{kustomization,namespace}.yaml`, `gitops/apps/<app>/overlays/dev/kustomization.yaml`
+- Modify: `docs/design.md` (Repository layout tree, the "Adding `staging`" line, a layout bullet under "Kubernetes side", the Decisions table), `docs/adr/0008-…` (tag bumps go to `gitops/apps/<app>/overlays/dev/`)
+- Create: `docs/adr/0019-flux-repository-layout.md`
+
+- [ ] **Step 1: Restructure.** Use the values in the spec's `gitops/` section.
+  - The `monitoring` Namespace keeps its comment on why it has no Pod Security labels.
+  - The `app` Namespace is dropped; slice 4 brings it back with frontend and backend.
+- [ ] **Step 2: Lint.** Run `mise exec -- make lint`. Expected: PASS, with kubeconform valid for 6 directories:
+  - `clusters/dev`
+  - `infrastructure/system-apps`
+  - each app's `base` and `overlays/dev`
+- [ ] **Step 3: Docs.**
+  - ADR-0019 records the three layers, option A, and what's kept from ADR-0005/0007 (format of ADR-0007).
+  - Update design.md and ADR-0008 as listed above.
+- [ ] **Step 4: Commit and push.** Commit `refactor(gitops): marketplace three-layer layout`, push, and wait for `secrets`, `lint` and `emulator-test` to pass.
+- [ ] **Step 5: Live check.** The namespaces' UIDs from before the change are in `.tfdata/ns-before-layout.txt`. Flux polls the branch every minute; annotate the GitRepository with `reconcile.fluxcd.io/requestedAt` to hurry it. Then:
+
+  | Check | Expected |
+  |---|---|
+  | `kubectl -n flux-system get kustomization` | `flux-system`, `system-apps`, `external-secrets` and `victoria-metrics` are Ready at the new commit; `infrastructure` is gone |
+  | `kubectl get ns external-secrets monitoring -o custom-columns=…uid…,…owner label…` | Both are Active and owned by their app's Kustomization. Record whether the UIDs changed (handed over or re-created) |
+  | `kubectl get ns app` | NotFound (pruned along with `infrastructure`) |
+  | `TF_VAR_flux_branch=slice-3-flux-platform mise exec -- make plan` | `No changes.` for both states |
+
+- [ ] **Step 6: Record.**
+  - Add the results to the PR description, with no account ID.
+  - From now on, Task 7, Step 2 uses this task's table in place of Task 6, Step 4's namespace and Kustomization rows.
+
 ### Task 7: After the merge (the user merges; every apply and destroy needs approval)
 
 Spec steps 6–7.
@@ -361,7 +397,7 @@ Spec steps 6–7.
   - Record what's left: `kubectl get ns`, `kubectl get crd | grep fluxcd`, leftover finalizers.
   - Run the destroy right after the user approves: it uses the same 15-minute token.
   - The custom pool's node goes away (`kubectl get nodes`, and `aws ec2 describe-instances --include-managed-resources` shows it terminated).
-- [ ] **Step 2:** Plan and apply `platform` as in Task 6 (saved plan, approval), with `TF_VAR_flux_branch` unset. Expected: Task 6, Step 4's checks hold again.
+- [ ] **Step 2:** Plan and apply `platform` as in Task 6 (saved plan, approval), with `TF_VAR_flux_branch` unset. Expected: Task 6, Step 4's placement checks and Task 6b, Step 5's Kustomization and namespace checks hold again.
 - [ ] **Step 3:** `kubectl -n flux-system get gitrepository flux-system -o jsonpath='{.spec.ref}'` shows `master` (or `refs/heads/master`) and the GitRepository is Ready.
 - [ ] **Step 4:** `mise exec -- make plan` shows no changes in either state.
 - [ ] **Step 5:** Add steps 6–7's results to the PR description, including what the destroy left behind (for slice 8). Update the `slice-progress` memory.

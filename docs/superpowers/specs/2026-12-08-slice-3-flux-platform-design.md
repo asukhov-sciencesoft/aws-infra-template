@@ -1,6 +1,6 @@
 # Slice 3: `platform` and Flux — design
 
-**Status:** Approved by the user, 2026-12-08; builder check done. Part of the v1 build described in [`docs/design.md`](../../design.md). Follows [slice 2](2026-12-04-slice-2-infra-core-design.md).
+**Status:** Approved by the user, 2026-12-08; builder check done. The `gitops/` layout was changed on 2026-12-22, before the merge; see [Change: marketplace layout](#change-marketplace-layout-2026-12-22). Part of the v1 build described in [`docs/design.md`](../../design.md). Follows [slice 2](2026-12-04-slice-2-infra-core-design.md).
 
 ## Why
 
@@ -12,7 +12,7 @@ Implements ADR-0005, 0006 (the NodePool), 0007 and 0012 (the tier's CPU cap only
 
 1. **`terraform/envs/dev/platform/`:** a new state that creates the custom NodePool, installs Flux through the new `flux` module, and writes `cluster-vars`.
 2. **`infra` changes:** only the built-in `system` pool stays on (`general-purpose` goes off); a `size_tier` variable whose tier table holds the NodePool CPU cap for now; the `eks:eks-cluster-name` tag on the target group.
-3. **`gitops/`:** the Flux entry point `gitops/clusters/dev` and one `infrastructure` Kustomization that creates the namespaces.
+3. **`gitops/`:** the Flux entry point `gitops/clusters/dev`, laid out like the user's marketplace repo (clusters → infrastructure wiring → apps). The first two apps, `external-secrets` and `victoria-metrics`, hold only their namespaces for now.
 4. **Checks:** `make lint` also runs `kustomize build` and `kubeconform` over `gitops/`.
 5. **Real apply on the sandbox cluster**, a TargetGroupBinding hand spike, and one destroy and re-apply of `platform`.
 
@@ -74,9 +74,10 @@ terraform/envs/dev/platform/       main.tf variables.tf outputs.tf versions.tf t
 terraform/modules/eks/             node_pools becomes a variable; its test follows
 terraform/modules/nlb/             target-group tags input
 terraform/envs/dev/infra/          size_tier, tier output, cluster CA output, TG tag, node_pools = ["system"]
-gitops/clusters/dev/               infrastructure.yaml (Flux Kustomization)
-gitops/infrastructure/base/        namespaces
-gitops/infrastructure/dev/         kustomization.yaml -> ../base
+gitops/clusters/dev/               system-apps.yaml (Flux Kustomization)
+gitops/infrastructure/system-apps/ one Flux Kustomization per app
+gitops/apps/<app>/base/            namespace (the chart comes in the app's own slice)
+gitops/apps/<app>/overlays/dev/    kustomization.yaml -> ../../base
 mise.toml, mise.lock               + kustomize, kubeconform
 scripts/lint.sh                    + kustomize build | kubeconform
 Makefile                           plan/apply run infra, then platform
@@ -121,19 +122,28 @@ Our own module (design.md lists `flux` among the three). Inputs: the Git URL, th
   - `limits.cpu` = `tier.nodepool_cpu_limit`
   - disruption: consolidate when empty or underutilized
 - **`module "flux"`** with `depends_on` the NodePool, so Flux's pods always have a pool.
-- **`cluster-vars`** ConfigMap in `flux-system`. Keys in `snake_case` (Flux substitution rejects dashes): `cluster_name`, `region`, `vpc_id`, `target_group_arn`, `nlb_dns_name`, `alerts_topic_arn`, `ecr_frontend_url`, `ecr_backend_url`. `platform` passes the map to the `flux` module. The module creates the ConfigMap before the `flux-instance` chart, because the `infrastructure` Kustomization fails without it and the chart's health check would then fail the apply. Never secrets (ADR-0005).
+- **`cluster-vars`** ConfigMap in `flux-system`. Keys in `snake_case` (Flux substitution rejects dashes): `cluster_name`, `region`, `vpc_id`, `target_group_arn`, `nlb_dns_name`, `alerts_topic_arn`, `ecr_frontend_url`, `ecr_backend_url`. `platform` passes the map to the `flux` module. The module creates the ConfigMap before the `flux-instance` chart, because the app Kustomizations fail without it and the chart's health check would then fail the apply. Never secrets (ADR-0005).
 
 ### `gitops/`
 
-- `gitops/clusters/dev/infrastructure.yaml`: a Flux `Kustomization` `infrastructure`.
-  - path `./gitops/infrastructure/dev`, `prune: true`, `wait: true`
+Three layers, as in the user's marketplace repo (see [the change below](#change-marketplace-layout-2026-12-22)):
+
+- **Cluster entry point:** `gitops/clusters/dev/system-apps.yaml` is a Flux `Kustomization` `system-apps` in `flux-system`.
+  - path `./gitops/infrastructure/system-apps`
+  - `interval: 1h`, `retryInterval: 2m`, `timeout: 5m`, `prune: true`
   - source: the `flux-system` GitRepository the `FluxInstance` creates
-  - `postBuild.substituteFrom` the `cluster-vars` ConfigMap, so slice 4 only adds `${…}` references
-- `gitops/infrastructure/base/`: namespaces `app` (Pod Security Admission `restricted` for enforce, audit and warn), `monitoring`, `external-secrets`. `gitops/infrastructure/dev/` points at `../base`.
+- **Wiring:** `gitops/infrastructure/system-apps/` has one file per app, `<app>.yaml`, listed in its `kustomization.yaml`. Each is a Flux `Kustomization` named after the app, in `flux-system`.
+  - path `./gitops/apps/<app>/overlays/dev`, same source
+  - `interval: 1h`, `retryInterval: 2m`, `timeout: 5m`, `prune: true`, `wait: true`
+  - `postBuild.substituteFrom` the `cluster-vars` ConfigMap, so later slices only add `${…}` references
+  - ordering between apps uses `dependsOn` (none yet)
+- **Apps:** `gitops/apps/<app>/base/` holds the app's namespace (and, from its own slice, its HelmRepository and HelmRelease). `gitops/apps/<app>/overlays/dev/` points at `../../base`, and later adds `patch-*.yaml` files.
+  - `external-secrets` owns the `external-secrets` namespace.
+  - `victoria-metrics` owns `monitoring`. It has no Pod Security labels, because the log collector needs host access.
 
 ### Checks
 
-`scripts/lint.sh` runs `kustomize build` on `gitops/clusters/dev` and `gitops/infrastructure/dev`, piped to `kubeconform -strict`. Flux's own types are validated against published schemas: the default location plus the community CRD catalog. `kustomize` and `kubeconform` join `mise.toml` with `mise.lock`.
+`scripts/lint.sh` runs `kustomize build` on every directory under `gitops/` that holds a `kustomization.yaml`, piped to `kubeconform -strict`. Flux's own types are validated against published schemas: the default location plus the community CRD catalog. `kustomize` and `kubeconform` join `mise.toml` with `mise.lock`.
 
 ### Make targets
 
@@ -152,8 +162,8 @@ Each apply and destroy is approved by the user first. `gitops/` reaches `master`
    - then `platform`
 3. **Flux is up:**
    - `kubectl get fluxinstance -n flux-system` is Ready
-   - the `infrastructure` Kustomization is Ready
-   - the three namespaces exist, and `app` carries the PSA labels
+   - the `system-apps`, `external-secrets` and `victoria-metrics` Kustomizations are Ready
+   - the `external-secrets` and `monitoring` namespaces exist
    - Flux's pods run on a node whose `karpenter.sh/nodepool` is `default`, and it's Spot
    - no `system` or `general-purpose` node exists
 4. **Spike** (throwaway, by hand, in a `spike` namespace):
@@ -212,8 +222,36 @@ The results go into the PR description, without the account ID. Steps 6–7 are 
 - The target-group tag goes into `infra` now, not in slice 4, because the AWS docs require it and the spike should test the real configuration.
 - The NLB → pod security-group rule stays a hand-made spike step; slice 4 writes it in Terraform once the frontend's port is settled.
 - The cluster token comes from `aws_eks_cluster_auth`, not an `exec` of the `aws` CLI.
-- No `apps` Kustomization until slice 4 has something to put in it.
-- Only `app` gets Pod Security Admission labels; `monitoring` will need a log collector with host access.
+- No `system-configs` or user-apps entry point until a later slice has something to put in it.
+- `monitoring` gets no Pod Security Admission labels, because it will need a log collector with host access.
 - `platform` gets one destroy and re-apply, like slice 2's `infra`, done after the merge so the re-apply also switches Flux to `master`.
 - Destroying `platform` doesn't remove what Flux applied. Nothing is at stake in this slice; slice 8's `scripts/destroy.sh` removes Flux's workloads and waits before running `terraform destroy`, so storage volumes (slice 5) and the TargetGroupBinding (slice 4) don't outlive the cluster.
 - GitHub's SSH host keys are a constant in the module, not fetched at plan time.
+
+## Change: marketplace layout (2026-12-22)
+
+**Why:** after the first real apply, the user asked for the same `gitops/` structure as their librepod marketplace repo, so all their projects look alike. That repo documents its layout as a blueprint (`docs/FLUX_ARCHITECTURE.md`) with three layers:
+- `clusters/<name>/`: which paths to reconcile
+- `infrastructure/system-apps/`: one wiring file per app, with its ordering
+- `apps/<app>/{base,overlays}`: the manifests, each app's namespace included
+
+**Approaches for the namespaces** (the only open choice):
+
+| | Approach | Trade-off |
+|---|---|---|
+| **A (chosen)** | Each namespace lives in the app that owns it, as in marketplace | Closest to marketplace, and it exercises the whole three-layer chain now. The `app` namespace and its `restricted` labels move to slice 4, with frontend and backend. |
+| B | One shared `namespaces` app that every other app depends on | Keeps the Pod Security labels in one place. Deviates from marketplace. |
+
+The user picked A.
+
+**Kept from this repo's decisions, not copied from marketplace:**
+- Flux syncs this Git repository through the Flux Operator (ADR-0007). Marketplace publishes cosign-signed OCI artifacts, and its non-local clusters use `flux bootstrap`.
+- Variables come from `substituteFrom` the Terraform-made `cluster-vars` (ADR-0005), not from inline `substitute` values.
+- The overlay is named after the environment (`dev`). Marketplace names it after its platform.
+- There's no per-app `metadata.yaml` catalog.
+
+**Calls made without asking:**
+- The app that owns `monitoring` is named `victoria-metrics`. `victoria-logs` joins that namespace in slice 5.
+- The `system-apps` entry point has no `postBuild`. Each app's Kustomization reads `cluster-vars` itself, instead of the parent passing values down as marketplace does.
+- `system-configs` and the user-apps entry point are written down here only. They come with the first slice that needs them.
+- Before the merge, the layout is tested on the live cluster by pushing to the branch. The old `infrastructure` Kustomization is pruned. Its namespaces either pass to the new Kustomizations or get re-created, which is harmless while they're empty. The result is recorded either way.

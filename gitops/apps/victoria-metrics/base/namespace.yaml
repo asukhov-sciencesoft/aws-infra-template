@@ -1,0 +1,5 @@
+# No Pod Security labels: the log collector in monitoring needs host access.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: monitoring
