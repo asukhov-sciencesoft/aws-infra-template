@@ -1,0 +1,13 @@
+apiVersion: eks.amazonaws.com/v1
+kind: TargetGroupBinding
+metadata:
+  name: frontend
+  namespace: frontend
+  labels:
+    app.kubernetes.io/name: frontend
+spec:
+  serviceRef:
+    name: frontend
+    port: 8080
+  targetGroupARN: ${target_group_arn}
+  targetType: ip

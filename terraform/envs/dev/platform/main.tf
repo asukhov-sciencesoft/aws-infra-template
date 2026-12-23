@@ -86,11 +86,46 @@ resource "kubernetes_manifest" "nodepool" {
   }
 }
 
+# ESO reads only this environment's secrets; slice 4b adds RDS's rds!db-... secret.
+resource "aws_iam_role" "external_secrets" {
+  name = "${var.project}-dev-external-secrets"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Principal = { Service = "pods.eks.amazonaws.com" }
+      Action    = ["sts:AssumeRole", "sts:TagSession"]
+    }]
+  })
+}
+
+resource "aws_iam_role_policy" "external_secrets" {
+  name = "read-env-secrets"
+  role = aws_iam_role.external_secrets.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = ["secretsmanager:GetSecretValue", "secretsmanager:DescribeSecret"]
+      Resource = "arn:aws:secretsmanager:${var.region}:${var.aws_account_id}:secret:${var.project}-dev/*"
+    }]
+  })
+}
+
+resource "aws_eks_pod_identity_association" "external_secrets" {
+  cluster_name    = local.infra.cluster_name
+  namespace       = "external-secrets"
+  service_account = "external-secrets"
+  role_arn        = aws_iam_role.external_secrets.arn
+}
+
 module "flux" {
   source = "../../../modules/flux"
 
-  # With general-purpose off, Flux's pods need this pool first.
-  depends_on = [kubernetes_manifest.nodepool]
+  # With general-purpose off, Flux's pods need this pool first; ESO gets credentials only if its association exists when its pod starts.
+  depends_on = [kubernetes_manifest.nodepool, aws_eks_pod_identity_association.external_secrets]
 
   git_url          = "ssh://git@github.com/${var.github_owner}/${var.github_repo}.git"
   branch           = var.flux_branch
@@ -107,5 +142,8 @@ module "flux" {
     alerts_topic_arn = local.infra.alerts_topic_arn
     ecr_frontend_url = local.infra.ecr_repository_urls["frontend"]
     ecr_backend_url  = local.infra.ecr_repository_urls["backend"]
+    vpc_cidr         = local.infra.vpc_cidr
+    backend_hpa_min  = tostring(local.infra.tier.backend_hpa_min)
+    backend_hpa_max  = tostring(local.infra.tier.backend_hpa_max)
   }
 }

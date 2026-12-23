@@ -102,6 +102,31 @@ run "apply" {
   }
 
   assert {
+    condition     = output.tier.backend_hpa_min == 2 && output.tier.backend_hpa_max == 4
+    error_message = "tier S must bound the backend HPA at 2-4"
+  }
+
+  assert {
+    condition     = output.vpc_cidr == "10.20.0.0/16"
+    error_message = "vpc_cidr must be the VPC CIDR"
+  }
+
+  assert {
+    condition     = aws_vpc_security_group_ingress_rule.nlb_to_pods.from_port == 8080 && aws_vpc_security_group_ingress_rule.nlb_to_pods.to_port == 8080 && aws_vpc_security_group_ingress_rule.nlb_to_pods.ip_protocol == "tcp"
+    error_message = "NLB to pods rule must be TCP 8080 only"
+  }
+
+  assert {
+    condition     = aws_vpc_security_group_ingress_rule.nlb_to_pods.referenced_security_group_id == module.nlb.security_group_id
+    error_message = "NLB to pods rule must come from the NLB security group"
+  }
+
+  assert {
+    condition     = aws_vpc_security_group_ingress_rule.nlb_to_pods.security_group_id == module.eks.cluster_primary_security_group_id
+    error_message = "NLB to pods rule must target the cluster primary security group"
+  }
+
+  assert {
     condition     = output.cluster_certificate_authority_data != ""
     error_message = "cluster_certificate_authority_data must be set"
   }

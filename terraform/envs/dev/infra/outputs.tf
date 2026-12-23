@@ -53,6 +53,11 @@ output "ecr_repository_urls" {
   value       = { for k, m in module.ecr : k => m.repository_url }
 }
 
+output "vpc_cidr" {
+  description = "VPC CIDR block."
+  value       = module.vpc.vpc_cidr
+}
+
 output "tier" {
   description = "Capacity limits of the chosen size tier."
   value       = local.tiers[var.size_tier]

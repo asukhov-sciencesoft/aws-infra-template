@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: frontend
+  labels:
+    # Pods go Ready only once the NLB target is healthy, so a rollout does not drop requests.
+    eks.amazonaws.com/pod-readiness-gate-inject: enabled
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
