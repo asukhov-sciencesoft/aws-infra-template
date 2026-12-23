@@ -13,7 +13,7 @@ Slice 3's first `gitops/` tree grouped add-ons under `infrastructure/{base,dev}`
 
 ## Decision
 `gitops/` has three layers:
-- **`clusters/<env>/`:** the entry point that the FluxInstance syncs. It holds one Flux Kustomization per group: `system-apps` now, and `system-configs` and user apps when a slice needs them.
+- **`clusters/<env>/`:** the entry point that the FluxInstance syncs. It holds one Flux Kustomization per group: `system-apps`, `system-configs` and `services`.
 - **`infrastructure/system-apps/`:** one file per app. Each is a Flux Kustomization named after the app, pointing at `apps/<app>/overlays/<env>`, with `dependsOn` for ordering. Each app reads `cluster-vars` itself.
 - **`apps/<app>/`:** `base/` holds the app's namespace, HelmRepository and HelmRelease. `overlays/<env>/` adds `patch-*.yaml` files.
 
@@ -24,6 +24,7 @@ These parts of marketplace aren't copied, because this repo decided otherwise:
 - **Variables:** marketplace writes them inline with `substitute`. Here they come from the Terraform-made `cluster-vars` ConfigMap ([ADR-0005](0005-two-states-and-cluster-vars.md)).
 - **Overlay name:** marketplace names overlays after its platform. Here they're named after the environment (`dev`).
 - **The `metadata.yaml` catalog:** left out.
+- **Group name:** marketplace's user-apps group is `services` here, because nobody installs apps in this setup.
 
 ## Alternatives Considered
 
@@ -44,3 +45,4 @@ These parts of marketplace aren't copied, because this repo decided otherwise:
 - Each namespace's Pod Security labels live with its app ([ADR-0013](0013-pod-security-baseline.md)).
 
 Update 2026-12-22: one namespace per service (`frontend`, `backend`) replaces `app`, by the user's choice. The allow list now reads NLB → frontend, frontend → backend, DNS.
+Update 2026-12-23: the group marketplace calls user apps is named `services` here, by the user's choice. Nobody installs apps in this setup; the group holds the project's own services, built from `services/`.

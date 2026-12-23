@@ -41,9 +41,11 @@ terraform/
     infra/              AWS resources                              (state 1)
     platform/           NodePool, Flux Operator, FluxInstance, cluster-vars  (state 2)
 gitops/                 three layers, as in the marketplace repo (ADR-0019)
-  clusters/dev/         entry point: system-apps (later system-configs, user apps)
+  clusters/dev/         entry point: system-apps, system-configs, services
   infrastructure/
     system-apps/        one Flux Kustomization per app, with dependsOn ordering
+    system-configs/     ClusterSecretStore and the network-policy ConfigMap
+    services/           one Flux Kustomization per service
   apps/<app>/
     base/               namespace, HelmRepository + HelmRelease or plain manifests
     overlays/dev/       ../../base plus patch-*.yaml

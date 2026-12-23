@@ -206,3 +206,9 @@ On the sandbox, with Flux following the branch (`TF_VAR_flux_branch=slice-4-apps
 - Frontend reaches the backend through an env var rendered into the nginx config, so the image doesn't hard-code a namespace.
 - ADRs amended in place, no new ADR for per-service namespaces.
 - No replica spreading in dev.
+
+## Change: `user-apps` renamed to `services` (2026-12-23)
+
+- Why: "user apps" comes from marketplace, where users install apps. Here the group holds the project's own services, built from `services/`.
+- What changed: `gitops/clusters/dev/user-apps.yaml` is now `services.yaml`, the Kustomization is named `services`, and `gitops/infrastructure/user-apps/` is now `services/`.
+- It lands as two commits: `prune: false` on `user-apps` first, then the rename, so deleting `user-apps` leaves `backend` and `frontend` in place for `services` to adopt.
