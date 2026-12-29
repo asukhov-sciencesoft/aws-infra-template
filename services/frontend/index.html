@@ -14,13 +14,29 @@
     <li>S3: <span id="s3"></span></li>
   </ul>
   <p id="error" hidden>Backend unreachable</p>
+  <form id="add">
+    <label for="name">Item name</label>
+    <input id="name" name="name" type="text" maxlength="200" required>
+    <button type="submit">Add</button>
+  </form>
+  <p id="msg" role="status"></p>
+  <ul id="items"></ul>
 </main>
 <script>
-(async () => {
+// Every network call gets a 5 s abort.
+async function call(path, opts) {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 5000);
   try {
-    const res = await fetch("/api/status", { signal: ctl.signal });
+    return await fetch(path, { ...opts, signal: ctl.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function loadStatus() {
+  try {
+    const res = await call("/api/status");
     if (!res.ok) throw new Error("status " + res.status);
     const data = await res.json();
     for (const k of ["postgres", "valkey", "s3"]) {
@@ -29,10 +45,52 @@
     document.getElementById("services").hidden = false;
   } catch (e) {
     document.getElementById("error").hidden = false;
-  } finally {
-    clearTimeout(timer);
   }
-})();
+}
+
+async function loadItems() {
+  const msg = document.getElementById("msg");
+  try {
+    const res = await call("/api/items");
+    if (!res.ok) throw new Error("status " + res.status);
+    const ul = document.getElementById("items");
+    ul.replaceChildren();
+    for (const it of await res.json()) {
+      const li = document.createElement("li");
+      li.textContent = it.name + " (" + new Date(it.created_at).toLocaleString() + ")";
+      ul.appendChild(li);
+    }
+  } catch (e) {
+    msg.textContent = "Could not load items: " + e.message;
+  }
+}
+
+document.getElementById("add").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const input = document.getElementById("name");
+  const msg = document.getElementById("msg");
+  msg.textContent = "";
+  try {
+    const res = await call("/api/items", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: input.value }),
+    });
+    if (res.status === 201) {
+      input.value = "";
+      await loadItems();
+      return;
+    }
+    let text = "status " + res.status;
+    try { text = (await res.json()).error || text; } catch (e) {}
+    msg.textContent = text;
+  } catch (e) {
+    msg.textContent = "Request failed: " + e.message;
+  }
+});
+
+loadStatus();
+loadItems();
 </script>
 </body>
 </html>
