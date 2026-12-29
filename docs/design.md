@@ -85,7 +85,7 @@ Adding `staging` later means copying `terraform/envs/dev/` and adding `gitops/cl
   - Pod Identity associations for every workload that calls AWS
 - **RDS PostgreSQL:**
   - the newest major version, with minor upgrades applied automatically
-  - single-AZ, 7 days of backups, no deletion protection
+  - single-AZ, 7 days of backups, no deletion protection, **no final snapshot in dev** *(user's choice, 2026-12-28)*
   - RDS manages the master password in Secrets Manager
   - IAM database authentication turned on
 - **Valkey (optional):** a single node, TLS in transit, AUTH token in Secrets Manager.

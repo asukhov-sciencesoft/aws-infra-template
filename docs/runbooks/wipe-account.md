@@ -57,6 +57,11 @@ aws resourcegroupstaggingapi get-resources --region eu-central-1 --tag-filters K
 aws iam list-roles --query "Roles[?starts_with(RoleName, 'aws-infra-template-')].RoleName"
 # IAM is global and the tagging API may not list it: expect no token.actions.githubusercontent.com entry
 aws iam list-open-id-connect-providers
+# RDS: empty expected (the dev database skips its final snapshot and deletes its automated backups)
+aws rds describe-db-snapshots --region eu-central-1 --snapshot-type manual
+aws rds describe-db-instance-automated-backups --region eu-central-1
+# empty expected: the RDS-managed master secret is deleted with the instance
+aws secretsmanager list-secrets --region eu-central-1 --filters Key=name,Values='rds!'
 # GitHub: no deploy keys, rulesets or `dev` environment
 gh api repos/{owner}/{repo}/keys
 gh api repos/{owner}/{repo}/rulesets

@@ -15,11 +15,11 @@ provider "aws" {
 locals {
   name = "${var.project}-dev"
 
-  # Slice 6 adds RDS and Valkey fields per tier.
+  # Slice 6 adds Valkey fields per tier.
   tiers = {
-    S = { nodepool_cpu_limit = 16, backend_hpa_min = 2, backend_hpa_max = 4 }
-    M = { nodepool_cpu_limit = 32, backend_hpa_min = 2, backend_hpa_max = 8 }
-    L = { nodepool_cpu_limit = 64, backend_hpa_min = 3, backend_hpa_max = 16 }
+    S = { nodepool_cpu_limit = 16, backend_hpa_min = 2, backend_hpa_max = 4, rds_instance_class = "db.t4g.micro" }
+    M = { nodepool_cpu_limit = 32, backend_hpa_min = 2, backend_hpa_max = 8, rds_instance_class = "db.t4g.medium" }
+    L = { nodepool_cpu_limit = 64, backend_hpa_min = 3, backend_hpa_max = 16, rds_instance_class = "db.m7g.large" }
   }
 }
 
@@ -55,6 +55,19 @@ module "ecr" {
 
   name         = "${local.name}-${each.key}"
   force_delete = true
+}
+
+module "rds" {
+  source = "../../../modules/rds"
+
+  name                      = local.name
+  vpc_id                    = module.vpc.vpc_id
+  subnet_ids                = module.vpc.isolated_subnet_ids
+  allowed_security_group_id = module.eks.cluster_primary_security_group_id
+  instance_class            = local.tiers[var.size_tier].rds_instance_class
+  multi_az                  = false
+  deletion_protection       = false
+  skip_final_snapshot       = true
 }
 
 # CloudWatch alarms and Budgets can't publish to a topic encrypted with the AWS-managed aws/sns key.
