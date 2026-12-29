@@ -244,3 +244,4 @@ Every job installs the tools pinned with mise ([ADR-0018](adr/0018-mise-and-reno
 | [0017](adr/0017-betterleaks-secret-scanning.md) | Scan for secrets with betterleaks |
 | [0018](adr/0018-mise-and-renovate.md) | Pin tools with mise; update dependencies with self-hosted Renovate |
 | [0019](adr/0019-flux-repository-layout.md) | Lay out `gitops/` in three layers, like the marketplace repo |
+| [0020](adr/0020-backend-runs-its-own-migrations.md) | The backend applies its own schema migrations at start-up |

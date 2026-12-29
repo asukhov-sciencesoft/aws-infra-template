@@ -1,0 +1,35 @@
+# ADR-0020: The backend applies its own schema migrations at start-up
+
+## Status
+Accepted
+
+## Date
+2026-12-28
+
+## Context
+The backend logs in to RDS as the `app` role by IAM ([ADR-0009](0009-secrets-and-database-auth.md)). The master password stays with the setup Job, so something has to decide who creates and changes the `items` table once `app` is the only role the application uses.
+
+## Decision
+- **Migrations:** numbered SQL files (`NNN_<name>.sql`) are embedded in the backend binary. At start-up the backend applies the ones not yet recorded in `app.schema_migrations`, each in its own transaction with its version row.
+- **Lock:** a Postgres advisory lock makes replicas that start together migrate one at a time.
+- **Failure:** a pod whose migration fails exits, so the Deployment never serves a half-migrated schema.
+- **Runner:** about 40 lines of Go, no library.
+- **Rights:** `app` owns schema `app`, so it can change tables there and nothing outside it. The setup Job creates the role and the schema, and does nothing else.
+
+## Alternatives Considered
+
+### B: The setup Job creates the tables; `app` gets row rights only
+- Pros: the application has the fewest rights.
+- Cons: every schema change goes through the Job and the master password.
+- Rejected.
+
+### C: A separate migration Job built from the backend image
+- Pros: the same rights as A.
+- Cons: adds ordering machinery, a second Job or a separate Flux app, to run before the Deployment.
+- Rejected.
+
+## Consequences
+- Schema changes ship with the code that needs them. There is nothing extra to deploy.
+- A bad migration crash-loops the new pods while the old ones keep serving.
+- There are no down migrations. A project can move to a migration library later.
+- Tests run against a real Postgres: `TEST_DATABASE_URL` points at a superuser, and CI runs a `postgres` service container.
