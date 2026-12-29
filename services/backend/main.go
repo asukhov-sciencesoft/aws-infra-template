@@ -66,18 +66,11 @@ func runSetupDB(log *slog.Logger) int {
 		log.Error("setup-db needs POSTGRES_ENDPOINT, POSTGRES_DB, POSTGRES_MASTER_USER and POSTGRES_MASTER_PASSWORD")
 		return 1
 	}
-	tc, err := tlsConfig(host)
-	if err != nil {
-		log.Error("setup-db tls", "err", err)
-		return 1
-	}
-	cfg, err := pgx.ParseConfig("sslmode=require") // require: no plaintext fallback
+	cfg, err := setupConfig(host, db, user, password)
 	if err != nil {
 		log.Error("setup-db config", "err", err)
 		return 1
 	}
-	cfg.Host, cfg.Port, cfg.Database, cfg.User, cfg.Password, cfg.TLSConfig = host, 5432, db, user, password, tc
-	cfg.ConnectTimeout = 10 * time.Second
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	conn, err := pgx.ConnectConfig(ctx, cfg)
@@ -128,6 +121,7 @@ func openPool(ctx context.Context, log *slog.Logger, host string) (*pgxpool.Pool
 
 func main() {
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	slog.SetDefault(log) // the HTTP handlers log through the default logger
 	if len(os.Args) > 1 && os.Args[1] == "setup-db" {
 		os.Exit(runSetupDB(log))
 	}

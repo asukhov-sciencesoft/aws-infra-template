@@ -78,6 +78,19 @@ func TestPoolConfigTokenPerConnect(t *testing.T) {
 	if cc.Port != 5432 || cc.User != "app" || cc.TLSConfig == nil || cc.TLSConfig.ServerName != "db.example.com" {
 		t.Fatalf("bad conn config: port %d user %q tls %v", cc.Port, cc.User, cc.TLSConfig)
 	}
+	if len(cc.Fallbacks) != 0 || cc.TLSConfig.InsecureSkipVerify || cc.ConnectTimeout != 10*time.Second {
+		t.Fatalf("unsafe conn config: fallbacks %d, skip-verify %v, timeout %s", len(cc.Fallbacks), cc.TLSConfig.InsecureSkipVerify, cc.ConnectTimeout)
+	}
+}
+
+func TestSetupConfig(t *testing.T) {
+	cc, err := setupConfig("db.example.com", "app", "master", "pw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cc.Fallbacks) != 0 || cc.TLSConfig.InsecureSkipVerify || cc.TLSConfig.ServerName != "db.example.com" || cc.ConnectTimeout != 10*time.Second {
+		t.Fatalf("unsafe setup config: fallbacks %d, skip-verify %v, server %q, timeout %s", len(cc.Fallbacks), cc.TLSConfig.InsecureSkipVerify, cc.TLSConfig.ServerName, cc.ConnectTimeout)
+	}
 }
 
 func TestStatusFailing(t *testing.T) {
@@ -116,6 +129,7 @@ func TestItemsValidation(t *testing.T) {
 		{"empty name", `{"name":""}`, 400},
 		{"blank name", `{"name":"   "}`, 400},
 		{"too long", `{"name":"` + strings.Repeat("é", 201) + `"}`, 400},
+		{"nul in name", `{"name":"a\u0000b"}`, 400},
 		{"not json", `not json`, 400},
 		{"too big", `{"name":"` + strings.Repeat("a", 5000) + `"}`, 413},
 		{"valid reaches db", `{"name":"ok"}`, 503},

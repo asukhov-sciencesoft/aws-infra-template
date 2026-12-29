@@ -19,6 +19,9 @@ func testDB(t *testing.T) (superURL, dbName string) {
 	t.Helper()
 	superURL = os.Getenv("TEST_DATABASE_URL")
 	if superURL == "" {
+		if os.Getenv("CI") != "" {
+			t.Fatal("TEST_DATABASE_URL unset in CI")
+		}
 		t.Skip("TEST_DATABASE_URL not set")
 	}
 	ctx := context.Background()

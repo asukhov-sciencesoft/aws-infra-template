@@ -70,6 +70,8 @@ document.getElementById("add").addEventListener("submit", async (ev) => {
   const input = document.getElementById("name");
   const msg = document.getElementById("msg");
   msg.textContent = "";
+  const btn = ev.target.querySelector("button");
+  btn.disabled = true;
   try {
     const res = await call("/api/items", {
       method: "POST",
@@ -86,6 +88,8 @@ document.getElementById("add").addEventListener("submit", async (ev) => {
     msg.textContent = text;
   } catch (e) {
     msg.textContent = "Request failed: " + e.message;
+  } finally {
+    btn.disabled = false;
   }
 });
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -41,6 +42,7 @@ func listItems(pool *pgxpool.Pool) http.HandlerFunc {
 		defer cancel()
 		rows, err := pool.Query(ctx, `SELECT id, name, created_at FROM app.items ORDER BY created_at DESC, id DESC LIMIT 100`)
 		if err != nil {
+			slog.Warn("list items", "err", err)
 			writeErr(w, http.StatusServiceUnavailable, "database unavailable")
 			return
 		}
@@ -49,12 +51,14 @@ func listItems(pool *pgxpool.Pool) http.HandlerFunc {
 		for rows.Next() {
 			var it item
 			if err := rows.Scan(&it.ID, &it.Name, &it.CreatedAt); err != nil {
+				slog.Warn("list items scan", "err", err)
 				writeErr(w, http.StatusServiceUnavailable, "database unavailable")
 				return
 			}
 			items = append(items, it)
 		}
-		if rows.Err() != nil {
+		if err := rows.Err(); err != nil {
+			slog.Warn("list items rows", "err", err)
 			writeErr(w, http.StatusServiceUnavailable, "database unavailable")
 			return
 		}
@@ -81,8 +85,8 @@ func createItem(pool *pgxpool.Pool) http.HandlerFunc {
 			return
 		}
 		name := strings.TrimSpace(body.Name)
-		if n := utf8.RuneCountInString(name); n < 1 || n > 200 {
-			writeErr(w, http.StatusBadRequest, "name must be 1-200 characters")
+		if n := utf8.RuneCountInString(name); n < 1 || n > 200 || strings.ContainsRune(name, 0) {
+			writeErr(w, http.StatusBadRequest, "name must be 1-200 characters, without NUL")
 			return
 		}
 		var it item
@@ -91,6 +95,7 @@ func createItem(pool *pgxpool.Pool) http.HandlerFunc {
 		err := pool.QueryRow(ctx, `INSERT INTO app.items (name) VALUES ($1) RETURNING id, name, created_at`, name).
 			Scan(&it.ID, &it.Name, &it.CreatedAt)
 		if err != nil {
+			slog.Warn("create item", "err", err)
 			writeErr(w, http.StatusServiceUnavailable, "database unavailable")
 			return
 		}
@@ -106,6 +111,7 @@ func postgresStatus(ctx context.Context, pool *pgxpool.Pool) string {
 	ctx, cancel := context.WithTimeout(ctx, dbTimeout)
 	defer cancel()
 	if _, err := pool.Exec(ctx, "SELECT 1"); err != nil {
+		slog.Warn("postgres status check", "err", err)
 		return "failing"
 	}
 	return "ok"

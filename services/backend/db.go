@@ -7,6 +7,7 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/feature/rds/auth"
@@ -18,6 +19,8 @@ import (
 //
 //go:embed certs/rds-global-bundle.pem
 var rdsCABundle []byte
+
+const connectTimeout = 10 * time.Second
 
 type tokenFunc func(ctx context.Context) (string, error)
 
@@ -42,6 +45,7 @@ func poolConfig(host, db, user string, token tokenFunc) (*pgxpool.Config, error)
 	}
 	cc := cfg.ConnConfig
 	cc.Host, cc.Port, cc.Database, cc.User, cc.TLSConfig = host, 5432, db, user, tc
+	cc.ConnectTimeout = connectTimeout
 	cfg.BeforeConnect = func(ctx context.Context, cc *pgx.ConnConfig) error {
 		pw, err := token(ctx)
 		if err != nil {
@@ -50,6 +54,21 @@ func poolConfig(host, db, user string, token tokenFunc) (*pgxpool.Config, error)
 		cc.Password = pw
 		return nil
 	}
+	return cfg, nil
+}
+
+// setupConfig is the one-shot master-password login used by setup-db.
+func setupConfig(host, db, user, password string) (*pgx.ConnConfig, error) {
+	tc, err := tlsConfig(host)
+	if err != nil {
+		return nil, err
+	}
+	cfg, err := pgx.ParseConfig("sslmode=require") // require: no plaintext fallback
+	if err != nil {
+		return nil, err
+	}
+	cfg.Host, cfg.Port, cfg.Database, cfg.User, cfg.Password, cfg.TLSConfig = host, 5432, db, user, password, tc
+	cfg.ConnectTimeout = connectTimeout
 	return cfg, nil
 }
 
