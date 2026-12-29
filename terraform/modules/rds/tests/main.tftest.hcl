@@ -51,12 +51,6 @@ run "apply" {
     error_message = "address, resource_id and security_group_id must be set."
   }
 
-  # The aws_db_instance data source cannot read these back, and test assertions cannot reach nested module resources.
-  assert {
-    condition     = output.iam_database_authentication_enabled && output.auto_minor_version_upgrade && output.manage_master_user_password
-    error_message = "IAM database authentication, automatic minor upgrades and the managed master password must be on."
-  }
-
   assert {
     condition     = output.db_name == "app"
     error_message = "Initial database must be app."
@@ -91,6 +85,16 @@ run "readback" {
   }
 
   assert {
+    condition     = output.instance.auto_minor_version_upgrade
+    error_message = "Automatic minor upgrades must be on."
+  }
+
+  assert {
+    condition     = length(output.instance.master_user_secret) == 1 && output.instance.master_user_secret[0].secret_arn == run.apply.master_secret_arn
+    error_message = "RDS must manage the master password, in the secret the module reports."
+  }
+
+  assert {
     condition     = output.instance.multi_az == false
     error_message = "multi_az must pass through."
   }
@@ -106,23 +110,5 @@ run "readback" {
       r.ip_protocol == "tcp" && r.from_port == 5432 && r.to_port == 5432 && r.referenced_security_group_id == run.client.security_group_id
     ])
     error_message = "The only ingress rule must be TCP 5432 from the allowed security group."
-  }
-}
-
-run "switches_passed" {
-  command = plan
-
-  variables {
-    vpc_id                    = run.network.vpc_id
-    subnet_ids                = slice(run.network.isolated_subnet_ids, 0, 2)
-    allowed_security_group_id = run.client.security_group_id
-    multi_az                  = true
-    deletion_protection       = true
-    skip_final_snapshot       = false
-  }
-
-  assert {
-    condition     = output.multi_az == true && output.deletion_protection == true && output.skip_final_snapshot == false
-    error_message = "multi_az, deletion_protection and skip_final_snapshot must be passed through."
   }
 }

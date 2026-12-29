@@ -2,13 +2,6 @@ locals {
   # The only place the Postgres major lives; the parameter group family follows it.
   engine_major = "18"
   db_name      = "app"
-
-  # Also exposed as outputs, so the tests can see them (the data source can't read them back).
-  security = {
-    iam_database_authentication_enabled = true
-    auto_minor_version_upgrade          = true
-    manage_master_user_password         = true
-  }
 }
 
 resource "aws_security_group" "this" {
@@ -44,11 +37,11 @@ module "this" {
   username = "dbadmin"
   port     = 5432
 
-  manage_master_user_password         = local.security.manage_master_user_password
-  iam_database_authentication_enabled = local.security.iam_database_authentication_enabled
+  manage_master_user_password         = true
+  iam_database_authentication_enabled = true
   storage_encrypted                   = true
   publicly_accessible                 = false
-  auto_minor_version_upgrade          = local.security.auto_minor_version_upgrade
+  auto_minor_version_upgrade          = true
   apply_immediately                   = true # dev template: a changed setting should not wait for the maintenance window
 
   create_db_subnet_group = true
