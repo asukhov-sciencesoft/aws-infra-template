@@ -12,6 +12,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// dbTimeout bounds every request-path database call, so an unreachable database gives 503 fast.
+const dbTimeout = 2 * time.Second
+
 type item struct {
 	ID        int64     `json:"id"`
 	Name      string    `json:"name"`
@@ -34,7 +37,9 @@ func listItems(pool *pgxpool.Pool) http.HandlerFunc {
 			writeErr(w, http.StatusServiceUnavailable, "postgres is not configured")
 			return
 		}
-		rows, err := pool.Query(r.Context(), `SELECT id, name, created_at FROM app.items ORDER BY created_at DESC, id DESC LIMIT 100`)
+		ctx, cancel := context.WithTimeout(r.Context(), dbTimeout)
+		defer cancel()
+		rows, err := pool.Query(ctx, `SELECT id, name, created_at FROM app.items ORDER BY created_at DESC, id DESC LIMIT 100`)
 		if err != nil {
 			writeErr(w, http.StatusServiceUnavailable, "database unavailable")
 			return
@@ -81,7 +86,9 @@ func createItem(pool *pgxpool.Pool) http.HandlerFunc {
 			return
 		}
 		var it item
-		err := pool.QueryRow(r.Context(), `INSERT INTO app.items (name) VALUES ($1) RETURNING id, name, created_at`, name).
+		ctx, cancel := context.WithTimeout(r.Context(), dbTimeout)
+		defer cancel()
+		err := pool.QueryRow(ctx, `INSERT INTO app.items (name) VALUES ($1) RETURNING id, name, created_at`, name).
 			Scan(&it.ID, &it.Name, &it.CreatedAt)
 		if err != nil {
 			writeErr(w, http.StatusServiceUnavailable, "database unavailable")
@@ -96,7 +103,7 @@ func postgresStatus(ctx context.Context, pool *pgxpool.Pool) string {
 	if pool == nil {
 		return "off"
 	}
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, dbTimeout)
 	defer cancel()
 	if _, err := pool.Exec(ctx, "SELECT 1"); err != nil {
 		return "failing"

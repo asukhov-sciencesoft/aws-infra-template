@@ -188,3 +188,29 @@ func TestItemsPostgres(t *testing.T) {
 		t.Fatalf("status %v (%v)", st, err)
 	}
 }
+
+func TestItemsUnreachable(t *testing.T) {
+	cfg, err := pgxpool.ParseConfig("host=192.0.2.1 port=5432 user=app dbname=app sslmode=disable")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool, err := pgxpool.NewWithConfig(context.Background(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	h := newHandler(pool, env(nil))
+	for name, fn := range map[string]func() *httptest.ResponseRecorder{
+		"GET":  func() *httptest.ResponseRecorder { return do(h, "GET", "/api/items") },
+		"POST": func() *httptest.ResponseRecorder { return post(h, `{"name":"x"}`) },
+	} {
+		start := time.Now()
+		rec := fn()
+		d := time.Since(start)
+		t.Logf("%s took %s", name, d)
+		if d > 3*time.Second || rec.Code != 503 {
+			t.Fatalf("%s: status %d after %s, want 503 within 3s", name, rec.Code, d)
+		}
+		errorBody(t, rec)
+	}
+}
