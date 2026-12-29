@@ -205,7 +205,6 @@ Every job installs the tools pinned with mise ([ADR-0018](adr/0018-mise-and-reno
 - betterleaks v2, once it's stable.
 - Slice 4b: backend egress to the Pod Identity agent (`169.254.170.23/32`, port 80) once it has a role.
 - Slice 4b: ClusterSecretStore `conditions` limiting which namespaces may use it.
-- Slice 4b: scope the External Secrets role's trust policy with the Pod Identity session tags (namespace, cluster name).
 - Slice 8: re-check whether deleting the TargetGroupBinding deletes the target group (AWS docs say it does; the slice 3 spike saw it stay).
 
 ## Verify first in the build

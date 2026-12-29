@@ -86,7 +86,10 @@ resource "kubernetes_manifest" "nodepool" {
   }
 }
 
-# ESO reads only this environment's secrets; slice 4b adds RDS's rds!db-... secret.
+# Trust is limited to one cluster and namespace through the session tags Pod Identity sets.
+# Condition syntax: https://docs.aws.amazon.com/eks/latest/userguide/pod-id-role.html
+# Tag list (eks-cluster-name, kubernetes-namespace): https://docs.aws.amazon.com/eks/latest/userguide/pod-id-abac.html
+# ESO reads this environment's secrets and RDS's managed master secret (rds!db-...).
 resource "aws_iam_role" "external_secrets" {
   name = "${var.project}-dev-external-secrets"
 
@@ -96,6 +99,12 @@ resource "aws_iam_role" "external_secrets" {
       Effect    = "Allow"
       Principal = { Service = "pods.eks.amazonaws.com" }
       Action    = ["sts:AssumeRole", "sts:TagSession"]
+      Condition = {
+        StringEquals = {
+          "aws:RequestTag/eks-cluster-name"     = local.infra.cluster_name
+          "aws:RequestTag/kubernetes-namespace" = "external-secrets"
+        }
+      }
     }]
   })
 }
@@ -107,9 +116,12 @@ resource "aws_iam_role_policy" "external_secrets" {
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
-      Effect   = "Allow"
-      Action   = ["secretsmanager:GetSecretValue", "secretsmanager:DescribeSecret"]
-      Resource = "arn:aws:secretsmanager:${var.region}:${var.aws_account_id}:secret:${var.project}-dev/*"
+      Effect = "Allow"
+      Action = ["secretsmanager:GetSecretValue", "secretsmanager:DescribeSecret"]
+      Resource = [
+        "arn:aws:secretsmanager:${var.region}:${var.aws_account_id}:secret:${var.project}-dev/*",
+        local.infra.db_master_secret_arn,
+      ]
     }]
   })
 }
@@ -121,11 +133,51 @@ resource "aws_eks_pod_identity_association" "external_secrets" {
   role_arn        = aws_iam_role.external_secrets.arn
 }
 
+resource "aws_iam_role" "backend" {
+  name = "${var.project}-dev-backend"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Principal = { Service = "pods.eks.amazonaws.com" }
+      Action    = ["sts:AssumeRole", "sts:TagSession"]
+      Condition = {
+        StringEquals = {
+          "aws:RequestTag/eks-cluster-name"     = local.infra.cluster_name
+          "aws:RequestTag/kubernetes-namespace" = "backend"
+        }
+      }
+    }]
+  })
+}
+
+resource "aws_iam_role_policy" "backend" {
+  name = "connect-as-app"
+  role = aws_iam_role.backend.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = "rds-db:connect"
+      Resource = "arn:aws:rds-db:${var.region}:${var.aws_account_id}:dbuser:${local.infra.db_resource_id}/app"
+    }]
+  })
+}
+
+resource "aws_eks_pod_identity_association" "backend" {
+  cluster_name    = local.infra.cluster_name
+  namespace       = "backend"
+  service_account = "backend"
+  role_arn        = aws_iam_role.backend.arn
+}
+
 module "flux" {
   source = "../../../modules/flux"
 
   # With general-purpose off, Flux's pods need this pool first; ESO gets credentials only if its association exists when its pod starts.
-  depends_on = [kubernetes_manifest.nodepool, aws_eks_pod_identity_association.external_secrets]
+  depends_on = [kubernetes_manifest.nodepool, aws_eks_pod_identity_association.external_secrets, aws_eks_pod_identity_association.backend]
 
   git_url          = "ssh://git@github.com/${var.github_owner}/${var.github_repo}.git"
   branch           = var.flux_branch
@@ -134,16 +186,19 @@ module "flux" {
   ssh_identity_pub = local.deploy_key["identity.pub"]
 
   cluster_vars = {
-    cluster_name     = local.infra.cluster_name
-    region           = var.region
-    vpc_id           = local.infra.vpc_id
-    target_group_arn = local.infra.target_group_arn
-    nlb_dns_name     = local.infra.nlb_dns_name
-    alerts_topic_arn = local.infra.alerts_topic_arn
-    ecr_frontend_url = local.infra.ecr_repository_urls["frontend"]
-    ecr_backend_url  = local.infra.ecr_repository_urls["backend"]
-    vpc_cidr         = local.infra.vpc_cidr
-    backend_hpa_min  = tostring(local.infra.tier.backend_hpa_min)
-    backend_hpa_max  = tostring(local.infra.tier.backend_hpa_max)
+    cluster_name         = local.infra.cluster_name
+    region               = var.region
+    vpc_id               = local.infra.vpc_id
+    target_group_arn     = local.infra.target_group_arn
+    nlb_dns_name         = local.infra.nlb_dns_name
+    alerts_topic_arn     = local.infra.alerts_topic_arn
+    ecr_frontend_url     = local.infra.ecr_repository_urls["frontend"]
+    ecr_backend_url      = local.infra.ecr_repository_urls["backend"]
+    vpc_cidr             = local.infra.vpc_cidr
+    backend_hpa_min      = tostring(local.infra.tier.backend_hpa_min)
+    backend_hpa_max      = tostring(local.infra.tier.backend_hpa_max)
+    db_address           = local.infra.db_address
+    db_name              = local.infra.db_name
+    db_master_secret_arn = local.infra.db_master_secret_arn
   }
 }
