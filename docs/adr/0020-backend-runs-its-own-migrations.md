@@ -14,7 +14,7 @@ The backend logs in to RDS as the `app` role by IAM ([ADR-0009](0009-secrets-and
 - **Lock:** a Postgres advisory lock makes replicas that start together migrate one at a time.
 - **Failure:** a pod whose migration fails exits, so the Deployment never serves a half-migrated schema.
 - **Runner:** about 40 lines of Go, no library.
-- **Rights:** `app` owns schema `app`, so it can change tables there and nothing outside it. The setup Job creates role `app`, grants it `rds_iam`, grants role `app` to the master user (which `CREATE SCHEMA … AUTHORIZATION app` needs), creates schema `app` owned by `app`, revokes CREATE on `public` from PUBLIC, and grants `app` CONNECT on the database. It does nothing else. `app` can still create temporary tables (PUBLIC's default TEMPORARY privilege). They are session-scoped and vanish at disconnect, so nothing persistent lives outside schema `app`. This is accepted.
+- **Rights:** `app` owns schema `app`, so it can change tables there and nothing outside it. The setup Job creates role `app`, grants it `rds_iam`, grants role `app` to the master user only for `CREATE SCHEMA … AUTHORIZATION app` and revokes it again in the same transaction (RDS sends every direct or indirect `rds_iam` member to IAM login, and `app` is one, so a lasting membership would lock the master out of its password), creates schema `app` owned by `app`, revokes CREATE on `public` from PUBLIC, and grants `app` CONNECT on the database. It does nothing else. `app` can still create temporary tables (PUBLIC's default TEMPORARY privilege). They are session-scoped and vanish at disconnect, so nothing persistent lives outside schema `app`. This is accepted.
 
 ## Alternatives Considered
 

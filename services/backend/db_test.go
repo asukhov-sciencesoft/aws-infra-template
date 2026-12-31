@@ -131,6 +131,9 @@ func TestSetupDBIdempotent(t *testing.T) {
 		"public CREATE revoked": `SELECT NOT has_schema_privilege('app','public','CREATE')`,
 		"app not createrole":    `SELECT NOT rolcreaterole AND NOT rolsuper FROM pg_roles WHERE rolname = 'app'`,
 		"app is rds_iam member": `SELECT pg_has_role('app','rds_iam','member')`,
+		// queryBool logs in as postgres, so name the master. Not pg_has_role (true for superusers). Plain PG 16+
+		// also keeps CREATEROLE's implicit admin-only row (inherit/set false); RDS showed none, so ignore it.
+		"master not a member of app": `SELECT NOT EXISTS (SELECT FROM pg_auth_members WHERE roleid = 'app'::regrole AND member = 'tester_master'::regrole AND (inherit_option OR set_option))`,
 	} {
 		if !queryBool(t, su, db, q) {
 			t.Errorf("%s: false", name)
