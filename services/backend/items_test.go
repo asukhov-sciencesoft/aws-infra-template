@@ -78,6 +78,9 @@ func TestPoolConfigTokenPerConnect(t *testing.T) {
 	if cc.Port != 5432 || cc.User != "app" || cc.TLSConfig == nil || cc.TLSConfig.ServerName != "db.example.com" {
 		t.Fatalf("bad conn config: port %d user %q tls %v", cc.Port, cc.User, cc.TLSConfig)
 	}
+	if cfg.MinConns != 1 {
+		t.Fatalf("MinConns %d, want 1", cfg.MinConns)
+	}
 	if len(cc.Fallbacks) != 0 || cc.TLSConfig.InsecureSkipVerify || cc.ConnectTimeout != 10*time.Second {
 		t.Fatalf("unsafe conn config: fallbacks %d, skip-verify %v, timeout %s", len(cc.Fallbacks), cc.TLSConfig.InsecureSkipVerify, cc.ConnectTimeout)
 	}

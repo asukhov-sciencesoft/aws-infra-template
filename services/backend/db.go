@@ -34,6 +34,7 @@ func tlsConfig(host string) (*tls.Config, error) {
 
 // poolConfig logs in with a fresh token on every new connection. pgxpool's default
 // lifetimes (1 h) mean connections are reopened, with new tokens, at least hourly.
+// MinConns 1 keeps one warm: the first IAM login after RDS idle took 2-7 s, over the 2 s request deadline.
 func poolConfig(host, db, user string, token tokenFunc) (*pgxpool.Config, error) {
 	tc, err := tlsConfig(host)
 	if err != nil {
@@ -43,6 +44,7 @@ func poolConfig(host, db, user string, token tokenFunc) (*pgxpool.Config, error)
 	if err != nil {
 		return nil, err
 	}
+	cfg.MinConns = 1
 	cc := cfg.ConnConfig
 	cc.Host, cc.Port, cc.Database, cc.User, cc.TLSConfig = host, 5432, db, user, tc
 	cc.ConnectTimeout = connectTimeout
