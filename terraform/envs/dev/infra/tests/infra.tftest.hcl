@@ -107,6 +107,21 @@ run "apply" {
   }
 
   assert {
+    condition     = output.tier.rds_instance_class == "db.t4g.micro"
+    error_message = "tier S must use db.t4g.micro"
+  }
+
+  assert {
+    condition     = output.db_address != "" && output.db_name != "" && output.db_resource_id != "" && output.db_master_secret_arn != ""
+    error_message = "db_address, db_name, db_resource_id and db_master_secret_arn must be set"
+  }
+
+  assert {
+    condition     = module.rds.security_group_id != ""
+    error_message = "RDS security group must be set"
+  }
+
+  assert {
     condition     = output.vpc_cidr == "10.20.0.0/16"
     error_message = "vpc_cidr must be the VPC CIDR"
   }

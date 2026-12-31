@@ -20,7 +20,7 @@ func do(h http.Handler, method, path string) *httptest.ResponseRecorder {
 }
 
 func TestHealthz(t *testing.T) {
-	if rec := do(newHandler(env(nil)), "GET", "/healthz"); rec.Code != 200 {
+	if rec := do(newHandler(nil, env(nil)), "GET", "/healthz"); rec.Code != 200 {
 		t.Fatalf("status = %d, want 200", rec.Code)
 	}
 }
@@ -32,11 +32,11 @@ func TestStatus(t *testing.T) {
 		want map[string]string
 	}{
 		{"all off", nil, map[string]string{"postgres": "off", "valkey": "off", "s3": "off"}},
-		{"postgres configured", map[string]string{"POSTGRES_ENDPOINT": "db:5432"}, map[string]string{"postgres": "configured", "valkey": "off", "s3": "off"}},
+		{"valkey and s3 configured", map[string]string{"VALKEY_ENDPOINT": "v:6379", "S3_BUCKET": "b"}, map[string]string{"postgres": "off", "valkey": "configured", "s3": "configured"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			rec := do(newHandler(env(tt.env)), "GET", "/api/status")
+			rec := do(newHandler(nil, env(tt.env)), "GET", "/api/status")
 			if rec.Code != 200 {
 				t.Fatalf("status = %d, want 200", rec.Code)
 			}
@@ -60,20 +60,20 @@ func TestStatus(t *testing.T) {
 }
 
 func TestStatusWrongMethod(t *testing.T) {
-	if rec := do(newHandler(env(nil)), "POST", "/api/status"); rec.Code != 405 {
+	if rec := do(newHandler(nil, env(nil)), "POST", "/api/status"); rec.Code != 405 {
 		t.Fatalf("status = %d, want 405", rec.Code)
 	}
 }
 
 func TestUnknownPath(t *testing.T) {
-	if rec := do(newHandler(env(nil)), "GET", "/nope"); rec.Code != 404 {
+	if rec := do(newHandler(nil, env(nil)), "GET", "/nope"); rec.Code != 404 {
 		t.Fatalf("status = %d, want 404", rec.Code)
 	}
 }
 
 func TestRequestLog(t *testing.T) {
 	var buf bytes.Buffer
-	h := logRequests(slog.New(slog.NewJSONHandler(&buf, nil)), newHandler(env(nil)))
+	h := logRequests(slog.New(slog.NewJSONHandler(&buf, nil)), newHandler(nil, env(nil)))
 	do(h, "GET", "/nope")
 	var line map[string]any
 	if err := json.Unmarshal(buf.Bytes(), &line); err != nil {

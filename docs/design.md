@@ -85,7 +85,7 @@ Adding `staging` later means copying `terraform/envs/dev/` and adding `gitops/cl
   - Pod Identity associations for every workload that calls AWS
 - **RDS PostgreSQL:**
   - the newest major version, with minor upgrades applied automatically
-  - single-AZ, 7 days of backups, no deletion protection
+  - single-AZ, 7 days of backups, no deletion protection, **no final snapshot in dev** *(user's choice, 2026-12-28)*
   - RDS manages the master password in Secrets Manager
   - IAM database authentication turned on
 - **Valkey (optional):** a single node, TLS in transit, AUTH token in Secrets Manager.
@@ -137,7 +137,7 @@ The frontend always runs 2 replicas, and every app has a PodDisruptionBudget. Th
 - **Apps** (the frontend and backend each have their own namespace):
   - **Frontend:** nginx, 2 replicas. It forwards `/api` to the backend. A `TargetGroupBinding` attaches its pods to the NLB's target group.
   - **Backend:** Go, scaled by an HPA sized from the tier, with a PodDisruptionBudget. It logs in to Postgres with short-lived IAM tokens.
-  - **Database-role Job:** uses the master credentials once to create the least-privilege `app` role with the `rds_iam` grant. Its SQL is safe to re-run.
+  - **Database-role Job:** uses the master credentials once to create the least-privilege `app` role with the `rds_iam` grant. Its SQL is safe to re-run. It joins `app` only for `CREATE SCHEMA` and leaves it in the same transaction ([ADR-0020](adr/0020-backend-runs-its-own-migrations.md)).
 - **Hardening** ([ADR-0013](adr/0013-pod-security-baseline.md)):
   - Pod Security Admission at `restricted` on `frontend` and `backend`
   - deny-by-default NetworkPolicies with explicit allows
@@ -155,6 +155,20 @@ The frontend always runs 2 replicas, and every app has a PodDisruptionBudget. Th
   - 2026-12-23, sandbox run: network policies from the `amazon-vpc-cni` ConfigMap were enforced on a node that existed before the ConfigMap, so no node replacement is needed. The AWS page is silent on this.
   - 2026-12-23, sandbox run: Auto Mode injects the `target-health.eks.amazonaws.com/<binding name>` readiness gate for a custom TargetGroupBinding when the namespace carries `eks.amazonaws.com/pod-readiness-gate-inject: enabled`, already on the first deploy. With the 10 s / 2-pass health check a new frontend pod went Ready about 40 s after creation, and a rollout through the NLB had no failed requests.
   - 2026-12-23, sandbox run: the port-only DNS rule works on Auto Mode. Names resolve from deny-by-default pods, and other egress is blocked.
+- **Database facts:**
+  - 2026-12-30, sandbox run: first deploy. `infra` created 66 resources in about 11 minutes (RDS 8m53s, EKS 9m39s, in parallel); `platform` created 12 in about 2 minutes. After the `platform` apply the backend was Ready in 2m11s and every Kustomization in 3m18s, frontend last.
+  - 2026-12-30, sandbox run: Job `setup-db` finished on its first attempt (6 s), because ESO had already created `db-master`. Each backend pod failed one login with "role app does not exist" (it started alongside the Job), retried and succeeded. Only one pod applied migration 1; the advisory lock held.
+  - 2026-12-30, sandbox run: Pod Identity works with `automountServiceAccountToken: false`. The pod gets `AWS_CONTAINER_CREDENTIALS_FULL_URI` and one `eks-pod-identity-token` volume, with no Kubernetes API token. The Deployment references no Secret, and no log shows a signed token or a password.
+  - 2026-12-30, sandbox run: the `aws_db_instance` data source shows neither IAM database authentication nor deletion protection, and the emulator can't do an IAM login. On real AWS, `describe-db-instances` showed IAM auth on, deletion protection off, single-AZ, automatic minor upgrades on, engine 18.3, encrypted, not public. The saved plan showed `skip_final_snapshot = true`.
+  - 2026-12-30, sandbox run: under an Organization SCP a plain `simulate-principal-policy` returns `explicitDeny`. With the context key `aws:RequestedRegion=eu-central-1` it shows that the backend role may `rds-db:connect` as `app` but not as the master user, and the ESO role may read the RDS master secret but not another `rds!` secret.
+  - 2026-12-30, sandbox run: RDS sends every member of `rds_iam`, direct or indirect, to IAM login. Its `pg_hba.conf` has `hostssl all +rds_iam all pam`, and `+role` matches indirect members whatever their INHERIT setting. The first Job ran `GRANT app TO CURRENT_USER` for `CREATE SCHEMA … AUTHORIZATION app`; the master's password login then failed with "PAM authentication failed" and the Job couldn't run twice. The Job now revokes the membership in the same transaction. 2026-12-31 re-check: after the fixed Job ran twice (once re-created by Flux after `kubectl delete job`), the master still logs in with its password and has no membership in `app`.
+  - 2026-12-30, sandbox run: on RDS the grant row has grantor `rdsadmin` and the master can `REVOKE` it. Plain PostgreSQL 16+ also keeps an implicit admin-only row (admin true, inherit false, set false) for a non-superuser CREATEROLE creator, which `REVOKE` can't remove; RDS showed none. The test therefore checks only rows with inherit or set.
+  - 2026-12-30, sandbox run: the first IAM login after RDS has been idle is slow. A normal login takes 0.2-0.4 s at the server; the first took about 7 s on the very first start and 2-3 s after about 6 hours idle. With the pool empty (pgxpool closes connections idle for 30 minutes), the first request opened a connection inside the 2 s deadline and got a 503. The pool now keeps one connection open (`MinConns = 1`).
+  - 2026-12-31, sandbox run: the pool replaced its connections on its own about an hour after start (MaxConnLifetime 1 h), each with a fresh 15-minute token. The first request after 67 idle minutes returned 201 in 0.05 s.
+  - 2026-12-30, sandbox run: an ExternalSecret in a namespace outside the ClusterSecretStore's `conditions` stays Ready=False and gets no Secret. Its status gives only a generic message; the reason ("denied by spec.condition") is only in the controller log.
+  - 2026-12-30, sandbox run: the only node (Spot t3a) was interrupted. Auto Mode drained it and the replacement was Ready about 25 s later; the frontend PodDisruptionBudget held evictions until then. Bare test pods were not re-created. When the kustomize-controller came back it re-applied the backend Deployment and dropped the `kubectl rollout restart` annotation, so a manual restart doesn't survive a Flux re-apply.
+  - 2026-12-30, sandbox run: credentials exported from `aws login` last 15 minutes and aren't refreshed, so an `infra` apply died after 12 minutes and left EKS tainted. Run Terraform with a profile whose `credential_process` calls `aws configure export-credentials`; it refreshes.
+  - 2026-12-30, sandbox run: after the run, `make plan` showed no changes in `infra` or `platform`.
 
 ## CI/CD (GitHub Actions)
 
@@ -203,9 +217,6 @@ Every job installs the tools pinned with mise ([ADR-0018](adr/0018-mise-and-reno
 - Account-level security services (CloudTrail, GuardDuty, Config, Security Hub), which belong to the account baseline.
 - Infracost and a policy engine (Kyverno or similar).
 - betterleaks v2, once it's stable.
-- Slice 4b: backend egress to the Pod Identity agent (`169.254.170.23/32`, port 80) once it has a role.
-- Slice 4b: ClusterSecretStore `conditions` limiting which namespaces may use it.
-- Slice 4b: scope the External Secrets role's trust policy with the Pod Identity session tags (namespace, cluster name).
 - Slice 8: re-check whether deleting the TargetGroupBinding deletes the target group (AWS docs say it does; the slice 3 spike saw it stay).
 
 ## Verify first in the build
@@ -245,3 +256,4 @@ Every job installs the tools pinned with mise ([ADR-0018](adr/0018-mise-and-reno
 | [0017](adr/0017-betterleaks-secret-scanning.md) | Scan for secrets with betterleaks |
 | [0018](adr/0018-mise-and-renovate.md) | Pin tools with mise; update dependencies with self-hosted Renovate |
 | [0019](adr/0019-flux-repository-layout.md) | Lay out `gitops/` in three layers, like the marketplace repo |
+| [0020](adr/0020-backend-runs-its-own-migrations.md) | The backend applies its own schema migrations at start-up |

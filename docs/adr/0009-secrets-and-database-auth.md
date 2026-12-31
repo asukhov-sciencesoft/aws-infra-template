@@ -40,3 +40,5 @@ Accepted
 - Each Secrets Manager entry costs about $0.40 a month, including the empty ones.
 
 Update 2026-12-22: the Job runs in the `backend` namespace, not `app`.
+
+Update 2026-12-28: the Job runs the backend image's `setup-db` mode, and also creates schema `app` owned by `app`, where the backend applies its own migrations ([ADR-0020](0020-backend-runs-its-own-migrations.md)).

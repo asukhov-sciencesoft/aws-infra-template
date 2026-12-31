@@ -14,6 +14,7 @@ spec:
       labels:
         app.kubernetes.io/name: backend
     spec:
+      serviceAccountName: backend
       automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
@@ -25,6 +26,22 @@ spec:
           ports:
             - name: http
               containerPort: 8080
+          env:
+            - name: POSTGRES_ENDPOINT
+              value: ${db_address}
+            - name: POSTGRES_DB
+              value: ${db_name}
+            - name: POSTGRES_USER
+              value: app
+            - name: AWS_REGION
+              value: ${region}
+          # Healthy only after the IAM login and migrations, which can take minutes on first deploy.
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+            failureThreshold: 60
           readinessProbe:
             httpGet:
               path: /healthz
@@ -42,9 +59,9 @@ spec:
           resources:
             requests:
               cpu: 50m
-              memory: 32Mi
-            limits:
               memory: 64Mi
+            limits:
+              memory: 128Mi
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:

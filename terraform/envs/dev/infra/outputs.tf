@@ -63,6 +63,26 @@ output "tier" {
   value       = local.tiers[var.size_tier]
 }
 
+output "db_address" {
+  description = "RDS host name (no port)."
+  value       = module.rds.address
+}
+
+output "db_name" {
+  description = "Name of the initial database."
+  value       = module.rds.db_name
+}
+
+output "db_resource_id" {
+  description = "RDS DbiResourceId, for rds-db:connect policies."
+  value       = module.rds.resource_id
+}
+
+output "db_master_secret_arn" {
+  description = "Secrets Manager ARN of the RDS-managed master credentials."
+  value       = module.rds.master_secret_arn
+}
+
 output "cluster_certificate_authority_data" {
   description = "Base64-encoded EKS cluster CA certificate."
   value       = module.eks.cluster_certificate_authority_data
